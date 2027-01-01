@@ -17,10 +17,23 @@
         "en": "Voice calls, offline wake words and DSH task queries."
       },
       "homepage": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
+      "icon": "https://raw.githubusercontent.com/geek-old-bai/dsh-xiaozhi-client/e350c143ba4816df7fa3092b58794e4bd2a893bd/icon.svg",
       "repository": {
         "url": "https://github.com/geek-old-bai/dsh-xiaozhi-client"
       },
       "versions": [
+        {
+          "version": "0.6.6",
+          "publishTimestamp": 1798795210,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
+            "commit": "e350c143ba4816df7fa3092b58794e4bd2a893bd"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
+          }
+        },
         {
           "version": "0.6.5",
           "publishTimestamp": 1798792946,
