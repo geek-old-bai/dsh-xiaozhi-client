@@ -53,7 +53,6 @@ test('all primary labels, status and spoken instructions have a translation', ()
   }
   for (const id of locales) {
     assert.match(cue(id), /dsh_task_report/)
-    assert.match(cue(id, true), /dsh_task_report/)
     assert.ok(cue(id).length <= 120)
   }
 })

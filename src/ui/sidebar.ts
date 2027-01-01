@@ -21,12 +21,12 @@ export function registerSidebar(
   ctx: SidebarHost,
   react: ReactHost,
   id: string,
-  mount: (host: HTMLElement) => Dispose,
+  mount: (host: HTMLElement, open: () => void) => Dispose,
 ) {
   const { createElement: h, useRef, useEffect } = react
   function Panel() {
     const host = useRef(null)
-    useEffect(() => (host.current ? mount(host.current) : undefined), [])
+    useEffect(() => (host.current ? mount(host.current, () => ctx.layout.selectPanel(id)) : undefined), [])
     return h('div', {
       ref: host,
       'data-xiaozhi-client': 'sidebar',

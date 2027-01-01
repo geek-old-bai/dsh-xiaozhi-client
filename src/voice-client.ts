@@ -41,6 +41,7 @@ function kokoroStatus(value: unknown): KokoroStatus | undefined {
     installed: value.installed,
     installing: value.installing,
     phase: value.phase as KokoroStatus['phase'],
+    source: value.source === '官方' || value.source === 'gh-proxy.com' ? value.source : undefined,
     loaded: value.loaded,
     size: value.size,
     ...(typeof value.error === 'string' ? { error: value.error } : {}),
@@ -48,11 +49,11 @@ function kokoroStatus(value: unknown): KokoroStatus | undefined {
 }
 
 type Fault = 'context' | 'response' | 'timeout' | 'transport' | 'cancelled' | number
-const restart = '请先保存画作，从左上角「应用 → 退出」完全退出 DSH，再重新打开。'
+const restart = '请保存工作，完全退出 DSH 后重新打开。'
 
 export class VoiceRequestError extends Error {
   readonly fault: Fault
-  constructor(path: string, fault: Fault) {
+  constructor(path: string, fault: Fault, op?: unknown) {
     const name =
       path === SPEECH_PATH
         ? '离线语音'
@@ -72,8 +73,15 @@ export class VoiceRequestError extends Error {
       if (fault === 404 || fault === 405) return 'DSH 尚未加载' + name + '接口' + http + '。' + restart
       if (fault === 401 || fault === 403)
         return '当前 DSH 会话无权使用' + name + '接口' + http + '。请在本机 DSH 主窗口重新打开小智客户端。'
+      if (fault === 400 && path === DEVICE_PATH) {
+        if (op === 'probe')
+          return 'DSH 本机设备通话自检未通过（HTTP 400 · probe）。请确认只启用了一份小智客户端，且已从源码构建。'
+        if (op === 'connect')
+          return 'DSH 本机拒绝了小智连接请求（HTTP 400 · connect）。请重新构建小智客户端并重载插件。'
+        if (op === 'next') return 'DSH 本机读取通话消息失败（HTTP 400 · next）。请重新连接。'
+      }
       if (fault === 400 || fault === 415)
-        return 'DSH 的' + name + '接口与面板版本可能不一致' + http + '。' + restart
+        return 'DSH 本机' + name + '接口拒绝了请求' + http + '。请在「小智设备 → 本机测试」运行自检。'
       if (fault === 429) return '本机语音请求过于频繁，请稍后再试。'
       return 'DSH 的' + name + '接口暂时不可用' + http + '。请打开「小智设备 → 本机测试」运行自检。'
     }
@@ -115,7 +123,8 @@ export async function voicePost(
       body: JSON.stringify(request),
       signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     })
-    if (!response.ok) throw new VoiceRequestError(path, response.status)
+    if (!response.ok)
+      throw new VoiceRequestError(path, response.status, 'op' in request ? request.op : undefined)
     reading = true
     const data: unknown = await response.json()
     if (!isRecord(data) || typeof data.ok !== 'boolean') throw new VoiceRequestError(path, 'response')
@@ -170,7 +179,10 @@ export async function speech(call: SpeechRequest, signal?: AbortSignal): Promise
       signal,
       call.op === 'speak-dsh' || (call.op === 'speak' && call.engine === 'kokoro') ? 90000 : 28000,
     )
-    if (!reply.ok) return { ok: false }
+    if (!reply.ok)
+      return call.op === 'speak' && typeof reply.message === 'string' && reply.message.length <= 120
+        ? { ok: false, message: reply.message }
+        : { ok: false }
     switch (call.op) {
       case 'wake':
         return typeof reply.confidence === 'number' && reply.confidence >= 0 && reply.confidence <= 1

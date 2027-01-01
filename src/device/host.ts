@@ -9,7 +9,14 @@ import { DeviceError, loadIdentity, localAddress, type Identity, type Target } f
 import type { DeviceEvent, Status } from './session.ts'
 import type { BrowserEvent } from '../native.ts'
 import { officialIdentity } from '../official.ts'
-import { DEVICE_TAG, isRecord, maxDeviceBody, plainAudio, validWakeWord } from '../voice-contract.ts'
+import {
+  DEVICE_TAG,
+  isRecord,
+  maxDeviceBody,
+  plainAudio,
+  validDeviceText,
+  validWakeWord,
+} from '../voice-contract.ts'
 import { voiceHandler } from '../voice-host.ts'
 import { TaskReports, type EventSource } from '../reports/host.ts'
 import type { McpRegistry } from '../mcp/registry.ts'
@@ -24,6 +31,7 @@ type Client = {
   readonly status: Status
   readonly turn: {
     start(): void
+    text?(text: string): void
     detect?(word: string): void
     abort(reason?: 'wake_word_detected'): void
     finish(): void
@@ -60,6 +68,7 @@ class VoiceLink {
   readonly client: Client
   readonly key: string
   activeTurn = 0
+  directText = false
   wakeText = false
   closed = false
   fault?: 'expired' | 'overflow'
@@ -134,6 +143,29 @@ class VoiceLink {
   }
   apply(op: string, turn: number, payload: unknown) {
     if (this.closed || this.connecting) return false
+    if (op === 'text' || op === 'reportText') {
+      const device = this.client.turn
+      if (
+        !this.directText ||
+        !device.text ||
+        turn <= this.activeTurn ||
+        this.#audioDeadline ||
+        this.reports?.reading
+      )
+        return false
+      const text = op === 'reportText' ? this.reports?.prompt : payload
+      if (!validDeviceText(text)) return false
+      if (op === 'reportText' && !this.reports?.begin('text')) return false
+      this.#pending = this.#pending.filter((p) => !p.turn)
+      this.activeTurn = turn
+      try {
+        device.text(text)
+        return true
+      } catch (error) {
+        this.reports?.end(true)
+        throw error
+      }
+    }
     if (op === 'detect' && turn > this.activeTurn) {
       const device = this.client.turn
       if (!this.wakeText || !device.detect || !validWakeWord(payload) || this.#audioDeadline) return false
@@ -244,6 +276,7 @@ export function createDeviceHandler(
             current.close()
             return { ok: false }
           }
+          current.directText = target === 'official' && typeof current.client.turn.text === 'function'
           current.wakeText = target === 'official' && typeof current.client.turn.detect === 'function'
           current.connecting = false
           current.touch()
@@ -251,6 +284,7 @@ export function createDeviceHandler(
             ok: true,
             status,
             ...(current.reports ? { reports: true } : {}),
+            ...(current.directText ? { directText: true } : {}),
             ...(current.wakeText ? { wakeText: true } : {}),
           }
         } catch (e) {
@@ -304,21 +338,28 @@ export function createDeviceHandler(
         return { ok: true }
       }
       if (
-        !['listen', 'report', 'finish', 'abort', 'opus', 'detect'].includes(op) ||
+        !['listen', 'report', 'finish', 'abort', 'opus', 'detect', 'text', 'reportText'].includes(op) ||
         typeof turn !== 'number' ||
         !Number.isSafeInteger(turn) ||
         turn < 1 ||
         !(op === 'opus'
           ? exact('turn', 'data')
-          : op === 'detect'
-            ? exact('turn', 'word') && validWakeWord(msg.word)
-            : op === 'abort'
-              ? exact('turn', 'reason') && (msg.reason === undefined || msg.reason === 'wake_word_detected')
-              : exact('turn'))
+          : op === 'text'
+            ? exact('turn', 'text') && validDeviceText(msg.text)
+            : op === 'detect'
+              ? exact('turn', 'word') && validWakeWord(msg.word)
+              : op === 'abort'
+                ? exact('turn', 'reason') &&
+                  (msg.reason === undefined || msg.reason === 'wake_word_detected')
+                : exact('turn'))
       )
         return
       try {
-        const ok = link.apply(op, turn, op === 'detect' ? msg.word : op === 'abort' ? msg.reason : msg.data)
+        const ok = link.apply(
+          op,
+          turn,
+          op === 'text' ? msg.text : op === 'detect' ? msg.word : op === 'abort' ? msg.reason : msg.data,
+        )
         if (ok) link.touch()
         return { ok }
       } catch {

@@ -31,8 +31,7 @@ type Report = (value: Progress) => void
 type Fetcher = (url: string, options: RequestInit) => Promise<Response>
 
 const damaged = () => new AudioSetupError('模型文件校验失败，已丢弃。请在「语音设置」中重新下载。')
-const unavailable = () =>
-  new AudioSetupError('官方和 ModelScope 下载失败。请检查网络，在「语音设置」中重试。')
+const unavailable = () => new AudioSetupError('官方源和镜像均下载失败。请检查网络，在「语音设置」中重试。')
 
 /** Stream into a fixed buffer. Even a mirror must match our local digest. */
 async function checkedDownload(
@@ -171,61 +170,41 @@ export function createModelManager(
           }
         }
       }
-      if (id === 'zipformer') {
-        // GitHub ships a tar.bz2. Check the complete archive, then check the
-        // exact byte range of each allowed data file in a dedicated worker.
-        const update = emit('官方', zipArchive.size)
-        let unpacked: Weights | undefined
-        try {
-          const data = await checkedDownload(zipArchive, signal, requestZip, (n) =>
-            update('downloading', n),
-          )
-          update('verifying', zipArchive.size)
-          const files = await extract(load, data, AbortSignal.any([signal, AbortSignal.timeout(20000)]))
-          for (const part of officialZip.parts) {
-            if (!(await validWeight(part, files[part.key]?.buffer))) throw damaged()
+      if (id === 'zipformer' || id === 'stream') {
+        // KWS has a separately pinned ModelScope variant below. Streaming ASR
+        // uses the same archive on both hosts, with identical per-file hashes.
+        const stream = id === 'stream'
+        const archive = stream ? streamArchive : zipArchive
+        const model = stream ? catalog.stream : officialZip
+        for (const mirror of stream ? [false, true] : [false]) {
+          const update = emit(mirror ? 'gh-proxy.com' : '官方', archive.size)
+          let files: Weights
+          try {
+            const data = await checkedDownload(
+              archive,
+              signal,
+              (scope) => (stream ? requestStreamAsr(scope, mirror) : requestZip(scope)),
+              (n) => update('downloading', n),
+              stream ? 600000 : 43000,
+            )
+            update('verifying', archive.size)
+            files = await extract(
+              load,
+              data,
+              AbortSignal.any([signal, AbortSignal.timeout(stream ? 120000 : 20000)]),
+              stream ? 'stream' : 'official',
+            )
+            for (const part of model.parts) {
+              if (!(await validWeight(part, files[part.key]?.buffer))) throw damaged()
+            }
+          } catch (error) {
+            signal.throwIfAborted()
+            if (mirror) throw error
+            continue
           }
-          unpacked = files
-        } catch {
-          signal.throwIfAborted()
-        }
-        if (unpacked) {
-          for (const part of officialZip.parts) await save(part, unpacked[part.key]!.buffer, signal)
-          update('ready', zipArchive.size)
-          return unpacked
-        }
-      }
-      if (id === 'stream') {
-        // Streaming Zipformer archive: check the complete tar.bz2, then verify
-        // each fixed byte range (encoder/decoder/joiner/tokens) in a worker.
-        const update = emit('官方', streamArchive.size)
-        let unpacked: Weights | undefined
-        try {
-          const data = await checkedDownload(
-            streamArchive,
-            signal,
-            requestStreamAsr,
-            (n) => update('downloading', n),
-            600000,
-          )
-          update('verifying', streamArchive.size)
-          const files = await extract(
-            load,
-            data,
-            AbortSignal.any([signal, AbortSignal.timeout(120000)]),
-            'stream',
-          )
-          for (const part of catalog.stream.parts) {
-            if (!(await validWeight(part, files[part.key]?.buffer))) throw damaged()
-          }
-          unpacked = files
-        } catch {
-          signal.throwIfAborted()
-        }
-        if (unpacked) {
-          for (const part of catalog.stream.parts) await save(part, unpacked[part.key]!.buffer, signal)
-          update('ready', streamArchive.size)
-          return unpacked
+          for (const part of model.parts) await save(part, files[part.key]!.buffer, signal)
+          update('ready', archive.size)
+          return files
         }
       }
       const model = catalog[id]
@@ -237,7 +216,7 @@ export function createModelManager(
       const controller = new AbortController()
       const scope = AbortSignal.any([controller.signal, signal])
       let error: unknown
-      let source: Source = id === 'silero' || id === 'speaker' || id === 'stream' ? '官方' : 'ModelScope'
+      let source: Source = id === 'zipformer' ? 'ModelScope' : '官方'
       let update = emit(source, size)
       const jobs = model.parts
         .filter((p) => !files[p.key])
@@ -246,7 +225,7 @@ export function createModelManager(
             for (const [i, url] of part.urls.entries()) {
               scope.throwIfAborted()
               if (i > 0) {
-                source = 'ModelScope'
+                source = id === 'speaker' ? 'gh-proxy.com' : 'ModelScope'
                 update = emit(source, size)
               }
               let bytes: ArrayBuffer
@@ -256,7 +235,7 @@ export function createModelManager(
                   scope,
                   (request) => {
                     if (id === 'silero' && i === 1) return requestZip(request, true)
-                    if (id === 'speaker') return requestVoice(request)
+                    if (id === 'speaker') return requestVoice(request, i === 1)
                     return fetchFile(url, {
                       method: 'GET',
                       mode: 'cors',

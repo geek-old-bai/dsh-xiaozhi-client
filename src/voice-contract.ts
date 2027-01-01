@@ -14,6 +14,8 @@ export const MODEL_SPEAKER_TAG = 'xiaozhi-speaker-v1'
 export const MODEL_STREAM_TAG = 'xiaozhi-stream-asr-v1'
 export const SPEECH_TAG = 'windows-speech-v1'
 export const DEVICE_TAG = 'xiaozhi-device-v1'
+export const MODEL_SPEAKER_MIRROR_TAG = 'xiaozhi-speaker-mirror-v1'
+export const MODEL_STREAM_MIRROR_TAG = 'xiaozhi-stream-asr-mirror-v1'
 export const MODEL_PROBE_TAG = 'xiaozhi-model-probe-v1'
 export const clientVersion = manifest.version
 // Shared wire contract. Product releases change independently of the ABI.
@@ -22,6 +24,15 @@ export const maxSpeechBody = 642000
 export const maxDeviceBody = 8192
 export type VoiceTarget = { kind: 'official' } | { kind: 'local'; ota: string; wsPort?: number }
 export type VoiceOperation = 'listen' | 'opus' | 'finish' | 'abort'
+
+export function validDeviceText(text: unknown): text is string {
+  return (
+    typeof text === 'string' &&
+    text.length <= 120 &&
+    !!text.trim() &&
+    !/[\p{Cc}\p{Cs}]/u.test(text.replace(/[\r\n\t]/g, ''))
+  )
+}
 
 export type CompanionAsr = 'auto' | 'sensevoice' | 'windows'
 export function validAsr(value: unknown): value is CompanionAsr {
@@ -64,6 +75,7 @@ export type SpeechResult = {
   kokoro?: KokoroStatus
 }
 export type KokoroStatus = {
+  source?: '官方' | 'gh-proxy.com'
   installed: boolean
   installing: boolean
   phase: 'idle' | 'downloading' | 'extracting' | 'verifying' | 'done' | 'error'

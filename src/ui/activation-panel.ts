@@ -3,15 +3,13 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import type { XiaozhiService } from '../service.ts'
+import { activationFlow, waitingMessage, retryMessage } from './activation-flow.ts'
 import { failures } from '../official-contract.ts'
 import {
   GET_CODE,
   CHECK_BINDING,
-  displayMs,
   refreshMs,
-  verifyMs,
   XIAOZHI_CONSOLE,
-  type ActivationOperation,
   type ActivationReply,
 } from '../activation-contract.ts'
 
@@ -65,10 +63,8 @@ export function attachActivation(
   const note = el('codeInfo'),
     initialNote = note.textContent
   let code = '',
-    until = 0,
-    nextGet = 0,
-    nextCheck = 0
-  let job: AbortController | undefined, timer: number | undefined
+    nextGet = 0
+  let timer: number | undefined
   let done = false
   const opened = () => dialog.open && !pane.hidden && !lifetime.aborted
   function status(label = '', message = '', type = 'notice') {
@@ -79,7 +75,6 @@ export function attachActivation(
   }
   function clearCode() {
     code = ''
-    until = 0
     copy.querySelector('span')!.textContent = '复制激活码'
     note.textContent = initialNote
   }
@@ -88,13 +83,9 @@ export function attachActivation(
     return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
   }
   function draw() {
+    if (flow.expire()) return
     const now = Date.now()
-    if (nextGet <= now) nextGet = 0
-    if (nextCheck <= now) nextCheck = 0
-    if (code && now >= until) {
-      clearCode()
-      if (!job) status('已隐藏本次激活码', '如果已经提交，请检查绑定。需要新码时可重新获取。')
-    }
+    const { until, nextCheck, busy } = flow
     const visible = code && opened() && !document.hidden
     for (const [index, digit] of digits.entries()) {
       const next = visible ? code[index] : code ? '•' : '–'
@@ -105,15 +96,15 @@ export function attachActivation(
     get.textContent =
       (code ? '重新获取' : '获取激活码') +
       (now < nextGet ? ' · ' + Math.ceil((nextGet - now) / 1000) + ' 秒' : '')
-    get.disabled = now < nextGet || !!job
-    check.disabled = now < nextCheck || !!job
-    get.hidden = !!job
-    copy.hidden = !visible || !!job
-    cancel.hidden = !job
-    check.hidden = !!job
+    get.disabled = now < nextGet || busy
+    check.disabled = now < nextCheck || busy
+    get.hidden = busy && !code
+    copy.hidden = !visible
+    cancel.hidden = !busy && !code
+    check.hidden = busy && !code
     check.textContent =
       (done ? '再次检查' : code ? '已提交，检查绑定' : '检查绑定状态') +
-      (now < nextCheck ? ' · ' + Math.ceil((nextCheck - now) / 1000) + ' 秒' : '')
+      (!code && now < nextCheck ? ' · ' + Math.ceil((nextCheck - now) / 1000) + ' 秒' : '')
     pane.dataset.done = String(done)
     if (timer !== undefined) window.clearTimeout(timer)
     timer = undefined
@@ -126,27 +117,26 @@ export function attachActivation(
         ),
       )
   }
-  function render(reply: ActivationReply, checking: boolean) {
+  function render(reply: ActivationReply, waiting: boolean) {
     if (reply.state === 'failed') {
-      status('本次操作未完成', failures[reply.reason], 'error')
+      if (!waiting) clearCode()
+      status('本次操作未完成', waiting ? retryMessage : failures[reply.reason], 'error')
       return
     }
     if (reply.state === 'pending') {
-      status('仍在等待绑定', '请在官方控制台提交设备码。若已提交，可稍后再检查。')
+      status(
+        '仍在等待绑定',
+        waiting ? waitingMessage : '请在官方控制台提交设备码。若已提交，可稍后再检查。',
+      )
       return
     }
-    const changed = reply.state === 'code' && !!code && code !== reply.code
     clearCode()
     done = false
     if (reply.state === 'code') {
       code = reply.code
-      until = Date.now() + displayMs
       nextGet = Date.now() + refreshMs
       note.textContent = '请在小智控制台输入这六位数字。如提示验证码已失效，请重新获取。'
-      status(
-        checking ? (changed ? '仍待绑定，激活码已更新' : '仍在等待绑定') : '',
-        checking ? '请使用当前显示的六位码，提交后再检查。' : '',
-      )
+      status('仍在等待绑定', waitingMessage)
     } else if (reply.state === 'no-code') {
       status('暂未取得六位码', '请稍后重新获取，或在控制台核对设备列表。', 'error')
     } else {
@@ -158,42 +148,34 @@ export function attachActivation(
         status('官方未要求激活', '已收到通信配置。请在小智控制台的设备列表核对绑定。')
     }
   }
-  async function run(action: ActivationOperation) {
-    const checking = action === CHECK_BINDING
-    if (!opened() || document.hidden || job || Date.now() < (checking ? nextCheck : nextGet)) return
-    const task = (job = new AbortController())
-    const signal = AbortSignal.any([task.signal, lifetime, AbortSignal.timeout(checking ? 36000 : 16000)])
-    if (checking) nextCheck = Date.now() + verifyMs
-    else {
-      clearCode()
-      nextGet = Date.now() + refreshMs
-    }
-    status(checking ? '正在检查绑定…' : '正在获取激活码…', '可取消等待，不会自动重试。')
-    pane.setAttribute('aria-busy', 'true')
-    draw()
-    try {
-      const data = await core.ota.activation(action, signal)
-      if (task !== job || !opened()) return
-      signal.throwIfAborted()
-      render(data, checking)
-    } catch {
-      if (task === job && opened())
-        status('本次操作未完成', signal.aborted ? failures.timeout : failures.unavailable, 'error')
-    } finally {
-      if (task === job) {
-        job = undefined
-        pane.removeAttribute('aria-busy')
-        draw()
+  const flow = activationFlow(core.ota, lifetime, {
+    live: opened,
+    start(action, automatic) {
+      if (action === GET_CODE) {
+        clearCode()
+        nextGet = Date.now() + refreshMs
       }
-    }
-  }
-  function stop() {
-    job?.abort()
-    job = undefined
-    pane.removeAttribute('aria-busy')
-  }
+      if (!automatic) {
+        status(action === CHECK_BINDING ? '正在检查绑定…' : '正在获取激活码…')
+        pane.setAttribute('aria-busy', 'true')
+      }
+      draw()
+    },
+    result(reply, waiting) {
+      pane.removeAttribute('aria-busy')
+      render(reply, waiting)
+      draw()
+    },
+    expired() {
+      clearCode()
+      pane.removeAttribute('aria-busy')
+      status('已隐藏本次激活码', '如果已经提交，请检查绑定。需要新码时可重新获取。')
+      draw()
+    },
+  })
   function close() {
-    stop()
+    flow.stop()
+    pane.removeAttribute('aria-busy')
     clearCode()
     done = false
     status()
@@ -201,23 +183,27 @@ export function attachActivation(
     window.clearTimeout(timer)
     timer = undefined
   }
-  get.onclick = () => void run(GET_CODE)
-  check.onclick = () => void run(CHECK_BINDING)
+  get.onclick = () => {
+    if (!document.hidden && Date.now() >= nextGet) void flow.run(GET_CODE)
+  }
+  check.onclick = () => {
+    if (!document.hidden) void flow.run(CHECK_BINDING)
+  }
   cancel.onclick = () => {
-    stop()
+    close()
     status('已取消等待', '已发出的请求无法撤回。')
     draw()
   }
   copy.onclick = async () => {
-    if (!opened() || document.hidden || !code || Date.now() >= until || job) return
-    const expiry = until
+    if (!opened() || document.hidden || !code || flow.expire()) return
+    const expiry = flow.until
     try {
       await navigator.clipboard.writeText(code)
-      if (!opened() || expiry !== until) return
+      if (!opened() || expiry !== flow.until) return
       copy.querySelector('span')!.textContent = '已复制'
       note.textContent = '已复制到系统剪贴板，请只粘贴到小智控制台。'
     } catch {
-      if (opened() && expiry === until)
+      if (opened() && expiry === flow.until)
         note.textContent = '浏览器未允许复制，请在控制台手动输入上方六位数字。'
     }
   }

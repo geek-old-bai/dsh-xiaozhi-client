@@ -8,6 +8,8 @@ import {
   MODEL_VAD_TAG,
   MODEL_SPEAKER_TAG,
   MODEL_STREAM_TAG,
+  MODEL_STREAM_MIRROR_TAG,
+  MODEL_SPEAKER_MIRROR_TAG,
 } from '../voice-contract.ts'
 import { catalog } from './catalog.ts'
 import { zipArchive } from './zipformer.ts'
@@ -90,18 +92,33 @@ async function relayOrDirect(signal: AbortSignal, url: string, tag: string): Pro
       credentials: 'same-origin',
       headers: { 'x-xiaozhi-voice': tag },
     })
-    if (result.status === 200) return result
+    if (
+      ![403, 404, 405].includes(result.status) &&
+      !result.headers.get('content-type')?.includes('text/html')
+    )
+      return result
     await result.body?.cancel()
-  } catch {}
+  } catch {
+    signal.throwIfAborted()
+    throw Error('本机模型下载接口不可用')
+  }
   return direct()
 }
 
 /** Speaker model (CAM++), relayed through the host. */
-export function requestSpeaker(signal: AbortSignal): Promise<Response> {
-  return relayOrDirect(signal, catalog.speaker.parts[0].urls[0], MODEL_SPEAKER_TAG)
+export function requestSpeaker(signal: AbortSignal, mirror = false): Promise<Response> {
+  return relayOrDirect(
+    signal,
+    catalog.speaker.parts[0].urls[mirror ? 1 : 0],
+    mirror ? MODEL_SPEAKER_MIRROR_TAG : MODEL_SPEAKER_TAG,
+  )
 }
 
 /** Streaming Zipformer archive, relayed through the host. */
-export function requestStream(signal: AbortSignal): Promise<Response> {
-  return relayOrDirect(signal, streamArchive.url, MODEL_STREAM_TAG)
+export function requestStream(signal: AbortSignal, mirror = false): Promise<Response> {
+  return relayOrDirect(
+    signal,
+    mirror ? streamArchive.mirror : streamArchive.url,
+    mirror ? MODEL_STREAM_MIRROR_TAG : MODEL_STREAM_TAG,
+  )
 }

@@ -136,9 +136,10 @@ test('authenticated call registers only on demand, binds MCP readout to the live
     (data) => replies.push(JSON.parse(data).payload),
     () => {},
   )
+  const packets: unknown[] = []
   const turn = new DeviceTurn(
     'unit',
-    () => {},
+    (data) => packets.push(typeof data === 'string' ? JSON.parse(data) : data),
     () => {},
     mcp,
   )
@@ -158,9 +159,10 @@ test('authenticated call registers only on demand, binds MCP readout to the live
         body: JSON.stringify({ key, op, ...data }),
       }),
     )
+    if (response.status === 400) return { ok: false, status: 400 }
     return response.json()
   }
-  await op('connect', { target: { kind: 'official' } })
+  assert.equal((await op('connect', { target: { kind: 'official' } })).directText, true)
   assert.equal(s.active(), false)
   await op('disconnect')
   assert.equal((await op('connect', { target: { kind: 'official' }, reports: true })).reports, true)
@@ -180,8 +182,29 @@ test('authenticated call registers only on demand, binds MCP readout to the live
     [2, /后台对话.*小熊/],
     [3, /当前对话.*杯子/],
   ] as const) {
-    assert.equal((await op(n === 3 ? 'listen' : 'report', { turn: n })).ok, true)
-    await op('finish', { turn: n })
+    if (n === 1) {
+      assert.equal((await op('reportText', { turn: n, text: 'write' })).status, 400)
+      assert.equal((await op('reportText', { turn: n })).ok, true)
+      assert.equal((await op('reportText', { turn: n })).ok, false)
+      assert.equal((await op('text', { turn: n + 1, text: 'write' })).ok, false)
+      assert.match(JSON.stringify(packets), /dsh_task_report/)
+      assert.doesNotMatch(JSON.stringify(packets), /杯子|小熊/)
+    } else if (n === 2) {
+      assert.equal((await op('report', { turn: n })).ok, true)
+      await op('finish', { turn: n })
+    } else {
+      for (const text of ['', '   ', 'x'.repeat(121), 'a\0b', 12]) {
+        assert.equal((await op('text', { turn: n, text })).status, 400)
+      }
+      assert.equal((await op('text', { turn: n, text: '现在什么状态？' })).ok, true)
+      assert.deepEqual(packets.at(-1), {
+        session_id: 'unit',
+        type: 'listen',
+        state: 'detect',
+        text: '现在什么状态？',
+      })
+      assert.equal((await op('text', { turn: n, text: '重复' })).ok, false)
+    }
     if (n !== 3) {
       rpc('tools/call', { name: 'write' })
       assert.ok(replies.at(-1)?.error)
@@ -193,6 +216,17 @@ test('authenticated call registers only on demand, binds MCP readout to the live
   }
   assert.equal(writes, 0)
   assert.equal((await op('report', { turn: 4 })).ok, false)
+  s.complete('main', 11, '没有回复时不能自动重发。')
+  await op('focus', { session: 'main', running: false, locale: 'fr' })
+  assert.equal((await op('reportText', { turn: 4 })).ok, true)
+  assert.match(JSON.stringify(packets.at(-1)), /French/)
+  await op('reportEnd', { turn: 4 })
+  assert.equal((await op('reportText', { turn: 5 })).ok, false)
+  assert.equal(registry.readOnlyTool, undefined)
+  assert.equal(
+    packets.some((p) => p instanceof Uint8Array),
+    false,
+  )
   await op('reportsOff')
   assert.equal(s.active(), false)
   assert.equal(registry.get(reportTool), undefined)

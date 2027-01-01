@@ -28,6 +28,8 @@ export interface VoiceOptions {
 export interface PanelState extends VoiceOptions {
   phase: VoicePhase
   typed: boolean
+  /** Local activity flag. Independent of sharing task reports. */
+  taskRunning?: boolean
   armed: boolean
   word: string
   message: string
@@ -49,14 +51,17 @@ export interface PanelContext {
   clearHistory(): void
   wake(): void
   interrupt(): void
+  /** Starts automatic checks only after the code arrives. */
   getCode(): Promise<void>
+  /** Stop waiting and discard the transient code without unpairing. */
+  cancelBinding(): void
   verify(): Promise<void>
   configure(settings: Partial<VoiceOptions>): void
 }
 export type Render<T> = (target: T, panel: PanelContext) => void | (() => void)
 export interface PanelOptions {
   title?: string
-  hidden?: readonly ('binding' | 'settings' | 'text' | 'transcript')[]
+  hidden?: readonly ('binding' | 'settings' | 'text' | 'transcript' | 'floating')[]
   accent?: string
   labels?: Partial<Record<'start' | 'hangup' | 'wake' | 'interrupt' | 'getCode' | 'verify', string>>
   slots?: Partial<Record<'header' | 'controls' | 'footer', Render<HTMLElement>>>

@@ -40,6 +40,6 @@ export function chatBody(
       <div class="chatSendRow"><span id="chatCount"></span>${slots.beforeSend ?? ''}<button id="chatSend" type="submit" aria-label="发给小智" data-expanded="false"><span>发给小智</span>${icon('send', 16)}</button></div>
     </form>
     <p id="chatHint" role="status"></p>
-    <p id="chatPrivacy">${slots.privacy ?? '文字会在本机合成为语音，再发给小智官方。打字无需开麦。'}</p>
+    <p id="chatPrivacy">${slots.privacy ?? '文字直接发给小智官方，只播放官方回复。打字无需开麦。'}</p>
   </div>`
 }

@@ -9,7 +9,7 @@ import { describeOfficial, failures, OFFICIAL_OTA, type OfficialResult } from '.
 export const officialTemplate = `
 <section id="officialPane" aria-labelledby="officialTab" hidden>
   <label><input type="checkbox" id="taskReports">通话时播报所有 DSH 对话的每轮结果</label>
-  <p class="fine">包括后台会话。小智官方会收到固定语音请求和脱敏短摘要，可能保存记录。关闭后停止共享，重新开启在下次通话生效。</p>
+  <p class="fine">包括后台会话。小智官方会收到固定文字请求和脱敏短摘要，可能保存记录。关闭后停止共享，重新开启在下次通话生效。</p>
   <div class="ota-origin"><span>官方配置接口</span><code>api.tenclass.net</code></div>
   <section class="ota-result" id="officialResult" data-state="initial" role="status" aria-live="polite">
     <div class="ota-heading">

@@ -10,6 +10,7 @@ import { chatBody } from '../src/ui/chat/shell.ts'
 
 function fixture() {
   const life = new AbortController()
+  let taskChanged: ((value: boolean) => void) | undefined
   const ops: string[] = []
   let settings = { word: '你好小智', wake: 'sherpa', vad: 'silero', echo: 'aec3' }
   const core = {
@@ -20,19 +21,20 @@ function fixture() {
     },
     ota: { activation: async () => ({ state: 'code', code: '123456' }) },
     checkVoiceRoutes: async () => ({ ok: true }),
-    typedAudio: async () => new Int16Array(320).fill(10),
+    typedAudio: async () => assert.fail('system speech must not run'),
     prepareVoice: async () => {
       ops.push('prepare')
     },
     observe: () => {},
     callCurrent(events: Parameters<XiaozhiService['callCurrent']>[0]) {
+      taskChanged = events.taskChanged
       return {
         async start(mode: string) {
           ops.push(mode)
           events.state('ready')
         },
-        async sendPcm(pcm: Int16Array) {
-          assert.equal(pcm[0], 10)
+        async sendText(text: string) {
+          assert.match(text, /^消息\d+$/)
           events.begin()
           events.caption('device', '收到')
           events.state('ready')
@@ -45,8 +47,20 @@ function fixture() {
     },
   }
   const panel = controller(core as unknown as XiaozhiService, life.signal)
-  return { panel, life, ops }
+  return { panel, life, ops, task: (running: boolean) => taskChanged?.(running) }
 }
+
+test('任务标记只属于本次通话，挂断后忽略旧回调', async () => {
+  const { panel, life, task } = fixture()
+  await panel.start()
+  task(true)
+  assert.equal(panel.snapshot().taskRunning, true)
+  panel.hangup()
+  task(true)
+  assert.equal(panel.snapshot().taskRunning, false)
+  assert.equal(panel.snapshot().phase, 'idle')
+  life.abort()
+})
 
 test('official chat shell has one composer, with no project actions by default', () => {
   const base = chatBody()
@@ -80,6 +94,20 @@ test('text uses one connection, keeps recent turns and never opens capture', asy
   assert.equal(panel.snapshot().history.length, 0)
   panel.hangup()
   assert.deepEqual(ops, ['text', 'close'])
+})
+
+test('a connected voice session accepts text without a second call or TTS', async (t) => {
+  const { panel, life, ops } = fixture()
+  Object.defineProperty(globalThis, 'document', { value: { hidden: false }, configurable: true })
+  t.after(() => {
+    life.abort()
+    Reflect.deleteProperty(globalThis, 'document')
+  })
+  await panel.start()
+  assert.equal(await panel.send('消息1'), true)
+  assert.equal(panel.snapshot().typed, false)
+  assert.equal(panel.snapshot().userText, '消息1')
+  assert.deepEqual(ops, ['prepare', 'voice'])
 })
 
 test('activation is transient and an unloaded panel cannot reopen capture', async () => {

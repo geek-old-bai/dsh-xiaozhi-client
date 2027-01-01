@@ -309,7 +309,7 @@ export function apply(ctx: {
 <details>
 <summary><b>¿Por qué puedo consultar el dispositivo pero no las tareas de DSH?</b></summary>
 
-Durante la llamada oficial se solicita por voz sintetizada la lectura de un resumen filtrado de cada turno de todas las conversaciones, incluidas las de segundo plano. Se puede desactivar en 小智设备 → 官方 OTA. El servicio puede guardar registros.
+Durante la llamada oficial se solicita por texto la lectura de un resumen filtrado de cada turno de todas las conversaciones, incluidas las de segundo plano. Se puede desactivar en 小智设备 → 官方 OTA. El servicio puede guardar registros.
 
 </details>
 

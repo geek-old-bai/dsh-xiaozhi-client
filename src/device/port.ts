@@ -10,13 +10,14 @@ import {
   DEVICE_TAG,
   isRecord,
   plainAudio,
+  validDeviceText,
   validWakeWord,
   type VoiceOperation,
   type VoiceTarget,
 } from '../voice-contract.ts'
 import type { WakeResponse } from '../audio/gate.ts'
 import { WakeReply } from './wake-reply.ts'
-import { focus, followFocus, taskReports, running } from '../reports/client.ts'
+import { focus, followFocus, taskReports } from '../reports/client.ts'
 import { ReportPlayer, type ReportHooks } from '../reports/player.ts'
 import type { Playback } from '../audio/playback.ts'
 import type { AudioFormat, Status } from './session.ts'
@@ -106,6 +107,7 @@ export class DevicePort {
   #started = false
   #wakeFormat?: AudioFormat
   #wake?: WakeReply
+  #directText = false
   #reports = false
   #hooks?: ReportHooks
   #report?: ReportPlayer
@@ -117,6 +119,15 @@ export class DevicePort {
   }
   get reporting() {
     return this.#reports
+  }
+  get readingReport() {
+    return !!this.#report
+  }
+  #reportNotice = ''
+  takeReportNotice() {
+    const message = this.#reportNotice
+    this.#reportNotice = ''
+    return message
   }
   cancelTaskReport() {
     const active = this.#report
@@ -135,16 +146,20 @@ export class DevicePort {
         start: async () => {
           if (this.#report !== player || this.#active) return false
           turn = this.#active = ++this.#counter
-          return !!(await this.#enqueue('report')).ok
+          const result = await this.#enqueue('reportText')
+          if (!result.ok && !this.closed && this.#report === player) {
+            // A lost POST acknowledgement is ambiguous. Never replay this receipt.
+            this.#reports = false
+            void this.#post({ op: 'reportsOff' }).catch(() => {})
+          }
+          return result.ok
         },
-        send: async (op, data) =>
-          this.#report === player && this.#active === turn && !!(await this.#enqueue(op, data)).ok,
         end: (interrupt) => {
           if (this.#report !== player) return
           this.#report = undefined
           this.#pending = false
           if (this.closed) return
-          if (turn && turn === this.#active) void this.#enqueue(interrupt ? 'abort' : 'reportEnd')
+          if (turn && turn === this.#active) void this.#enqueue('reportEnd')
           else if (!turn && !interrupt) void this.#post({ op: 'skipReport' }).catch(() => {})
         },
       }))
@@ -156,7 +171,6 @@ export class DevicePort {
     const stop = taskReports.subscribe((mode) => {
       if (mode === 'client' || !this.#reports) return
       this.#reports = false
-      this.#hooks?.running?.(false)
       this.cancelTaskReport()
       void this.#post({ op: 'reportsOff' }).catch(() => {})
     })
@@ -164,7 +178,6 @@ export class DevicePort {
     let last = '',
       chain = Promise.resolve()
     const sync = () => {
-      if (this.#reports) this.#hooks?.running?.(running())
       const value = { ...focus(), locale: current() }
       if (!this.#reports || JSON.stringify(value) === last) return
       last = JSON.stringify(value)
@@ -197,10 +210,18 @@ export class DevicePort {
     this.#started = true
     try {
       const reports = target.kind === 'official' && !!this.#hooks && taskReports.mode() === 'client'
-      const reply = await this.#post(
-        { op: 'connect', target, ...(reports ? { reports: true, locale: current() } : {}) },
-        28000,
-      )
+      // The original 0.6.0 host checked exact keys before opening a socket. Its
+      // version probe is identical. Only retry that explicit local rejection,
+      // never an ambiguous network failure, audio frame, or a tool operation.
+      const base = { op: 'connect', target }
+      let reply: Record<string, unknown>
+      try {
+        reply = await this.#post(reports ? { ...base, reports: true, locale: current() } : base, 28000)
+      } catch (error) {
+        if (!reports || this.closed || !(error instanceof VoiceRequestError) || error.fault !== 400)
+          throw error
+        reply = await this.#post(base, 28000)
+      }
       const status = statusOf(reply.status)
       if (this.closed) return { ok: false }
       if (!reply.ok || status?.phase !== 'ready') {
@@ -215,7 +236,12 @@ export class DevicePort {
         }
       }
       if (target.kind === 'official' && reply.wakeText === true) this.#wakeFormat = status.format
-      if (reports && reply.reports === true) {
+      this.#directText = target.kind === 'official' && reply.directText === true
+      if (reports && (!this.#directText || reply.reports !== true) && taskReports.mode() === 'client') {
+        this.#reportNotice = '已接通。本次通话未启用任务回执，请检查小智客户端是否已更新。'
+      }
+      if (reports && !this.#directText && reply.reports === true) await this.#post({ op: 'reportsOff' })
+      if (reports && this.#directText && reply.reports === true) {
         this.#reports = true
         this.#format = status.format
         this.#watchReports()
@@ -265,7 +291,7 @@ export class DevicePort {
               ? '语音缓冲已满。请关闭多余的窗口后再试。'
               : result.fault === 'expired'
                 ? '小智面板长时间没有响应，设备已断开。请重新连接。'
-                : 'DSH 里的设备会话已失效。请重新连接，若仍失败，请保存画作并从「应用 → 退出」重启 DSH。',
+                : 'DSH 里的设备会话已失效。请重新连接，若仍失败，请保存工作并重启 DSH。',
           )
         if (!Array.isArray(result.events) || result.events.length > 40)
           throw new VoiceRequestError(DEVICE_PATH, 'response')
@@ -313,7 +339,7 @@ export class DevicePort {
             ? error.message
             : error instanceof VoiceRequestError
               ? voiceMessage(error)
-              : '小智面板处理设备消息时出错，请保存画作并从「应用 → 退出」重启 DSH。'
+              : '小智面板处理设备消息时出错，请保存工作并重启 DSH。'
         const transient =
           error instanceof VoiceRequestError && ['transport', 408, 500, 502, 503, 504].includes(error.fault)
         try {
@@ -381,7 +407,18 @@ export class DevicePort {
     else if (this.#wake) return Promise.resolve({ ok: false })
     return this.#enqueue(op, data)
   }
-  #enqueue(op: VoiceOperation | 'detect' | 'report' | 'reportEnd', data?: string): Promise<NativeResult> {
+  get canSendText() {
+    return this.#directText && !this.closed && !this.#active
+  }
+  sendText(text: string): Promise<NativeResult> {
+    if (!this.canSendText || !validDeviceText(text)) return Promise.resolve({ ok: false })
+    this.#active = ++this.#counter
+    return this.#enqueue('text', text)
+  }
+  #enqueue(
+    op: VoiceOperation | 'detect' | 'reportText' | 'text' | 'reportEnd',
+    data?: string,
+  ): Promise<NativeResult> {
     const turn = this.#active
     if (!turn) return Promise.resolve({ ok: op === 'abort' })
     if (op === 'abort' || op === 'reportEnd') this.#active = 0
@@ -392,11 +429,13 @@ export class DevicePort {
         const extra =
           op === 'opus'
             ? { data }
-            : op === 'detect'
-              ? { word: data }
-              : op === 'abort' && this.#wakeFormat && data === 'wake_word_detected'
-                ? { reason: data }
-                : {}
+            : op === 'text'
+              ? { text: data }
+              : op === 'detect'
+                ? { word: data }
+                : op === 'abort' && this.#wakeFormat && data === 'wake_word_detected'
+                  ? { reason: data }
+                  : {}
         const response = await this.#post({ op, turn, ...extra }, op === 'detect' ? 1800 : undefined)
         return { ok: response.ok === true && !this.closed }
       } catch {

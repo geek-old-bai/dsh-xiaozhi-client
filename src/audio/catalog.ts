@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { releaseSources } from './model-sources.ts'
 import type { WeightKey } from './protocol.ts'
 import type { AudioSettings } from './settings.ts'
 
@@ -13,7 +14,7 @@ export type Part = {
   hash: string
   urls: readonly string[]
 }
-export type Source = '官方' | 'ModelScope'
+export type Source = '官方' | 'ModelScope' | 'gh-proxy.com'
 export type Model = { id: ModelId; label: string; parts: readonly Part[] }
 export type Progress = {
   id: ModelId
@@ -67,9 +68,9 @@ export const catalog: Record<ModelId, Model> = {
         name: '3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx',
         size: 28281139,
         hash: 'e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25',
-        urls: [
-          'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx',
-        ],
+        urls: releaseSources(
+          'speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx',
+        ),
       },
     ],
   },

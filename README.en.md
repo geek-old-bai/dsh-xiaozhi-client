@@ -24,6 +24,10 @@
 
 ### Talk to Xiaozhi from your own interface
 
+After you connect from the sidebar, a draggable robot appears inside DSH. Click it to reopen the panel, wake or interrupt Xiaozhi, or disconnect. Returning to a DSH conversation keeps the call and microphone active. Disconnecting leaves DSH tasks running.
+
+The 90-second idle timer pauses while any foreground or background session in this window’s DSH list is running. It starts over when the last task ends. The client checks this locally even with task reports disabled. Extensions can read `panel.snapshot().taskRunning` and hide the robot via `ui.register({ hidden: ['floating'] })`. With the robot hidden, unmounting the sidebar ends its call. Disposing an independent `ui.mount` always ends its call.
+
 Wire up activation, calling, wake and hang-up controls. After enabling voice, say “你好小智” to wake Xiaozhi. You can interrupt a reply by speaking. The client handles official OTA requests, WebSocket connections and Opus audio, and tries to reconnect after a brief outage.
 
 ### Give Xiaozhi a tool
@@ -210,6 +214,8 @@ After obtaining `ctx.xiaozhiClient`, follow this sequence. Let the user initiate
 | Request code | `client.ota.activation('get-activation-code', signal)` | Only display the six-digit code temporarily when `state === 'code'`. Enter it in the [Xiaozhi console](https://xiaozhi.me/console/). |
 | Check pairing | `client.ota.activation('check-device-binding', signal)` | `bound` means paired. For `pending`, wait. |
 
+The built-in activation panel and `panel.getCode()` check pairing every three seconds after receiving a code, backing off on transient errors. Checks stop on completion, cancellation, dismissal or after five minutes. Custom panels can call `panel.cancelBinding()` to stop. Low-level OTA calls remain single requests.
+
 Here `client` is `ctx.xiaozhiClient`. Create an `AbortController` for each operation, pass its `signal` and call `abort()` when the panel closes. Never log activation codes. See the [activation contract](src/activation-contract.ts).
 
 </details>
@@ -315,7 +321,7 @@ Queued reports use the active language when read. The filtered excerpt stays in 
 <details>
 <summary><b>Why can I check device status but not DSH tasks?</b></summary>
 
-During an official call, each completed turn across all conversations, including background tasks, queues a filtered short summary by default. A fixed synthesized request asks Xiaozhi to read it. Disable this in 小智设备 → 官方 OTA. The official service may keep a record.
+During an official call, each completed turn across all conversations, including background tasks, queues a filtered short summary by default. A fixed text request asks Xiaozhi to read it. Typed messages and reports use listen/detect, documented for wake notifications. Support depends on the server. Missing replies trigger a notice without system speech or automatic retries. Disable this in 小智设备 → 官方 OTA. The official service may keep a record.
 
 </details>
 

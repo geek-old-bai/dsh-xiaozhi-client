@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
-import { language, reportText, type Language, type reports } from '../locale/report.ts'
+import { cue, language, reportText, type Language, type reports } from '../locale/report.ts'
 import { isRecord } from '../voice-contract.ts'
 import { sensitive, spokenSummary } from './summary.ts'
 import type { McpRegistry } from '../mcp/registry.ts'
@@ -127,9 +127,13 @@ export class TaskReports {
   get reading() {
     return !!this.#picked
   }
-  begin() {
+  get prompt() {
+    return cue(this.#locale)
+  }
+  begin(mode: 'audio' | 'text' = 'audio') {
     if (!this.pending || this.reading) return false
-    this.#picked = this.#queue[0]
+    // A text packet is a complete request. Never put it back after an interrupt or a lost acknowledgement.
+    this.#picked = mode === 'text' ? this.#queue.shift() : this.#queue[0]
     this.#registry.readOnlyTool = reportTool
     this.consumed = false
     return true
@@ -158,7 +162,7 @@ export class TaskReports {
   }
   end(discard = false) {
     if (!this.#picked) return
-    if (discard || this.consumed) this.#queue.shift()
+    if ((discard || this.consumed) && this.#queue[0] === this.#picked) this.#queue.shift()
     this.#picked = undefined
     this.#registry.readOnlyTool = undefined
     this.consumed = false

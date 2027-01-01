@@ -3,15 +3,13 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import { current } from '../locale/current.ts'
-import { cue, reportText } from '../locale/report.ts'
-import { Downlink, Uplink } from '../audio/codec.ts'
-import { typedAudio } from '../audio/typed.ts'
+import { reportText } from '../locale/report.ts'
+import { Downlink } from '../audio/codec.ts'
 import type { Playback } from '../audio/playback.ts'
 import type { BrowserEvent } from '../native.ts'
 import type { AudioFormat } from '../device/session.ts'
 
 export type ReportHooks = {
-  running?(active: boolean): void
   ready(): boolean
   playback(): Playback | undefined
   state(phase: 'waiting' | 'speaking' | 'ready'): void
@@ -20,13 +18,11 @@ export type ReportHooks = {
 
 type Channel = {
   start(): Promise<boolean>
-  send(op: 'opus' | 'finish', data?: string): Promise<boolean>
   end(interrupted: boolean): void
 }
 export class ReportPlayer {
   #life = new AbortController()
   #timer?: ReturnType<typeof setTimeout>
-  #encoder?: Uplink
   #player?: Downlink
   #read = false
   #format: AudioFormat
@@ -43,29 +39,11 @@ export class ReportPlayer {
     const { signal } = this.#life
     this.#timer = setTimeout(() => this.finish(false), 22000)
     try {
-      const locale = current()
-      let pcm = await typedAudio(cue(locale), signal)
-      if (typeof pcm === 'string' && locale !== 'zh' && !signal.aborted)
-        pcm = await typedAudio(cue(locale, true), signal)
-      if (typeof pcm === 'string') return this.finish(false)
-      try {
-        if (signal.aborted) return
-        if (!this.#hooks.ready() || document.hidden) return this.finish(true)
-        this.#started = true
-        this.#hooks.state('waiting')
-        if (!(await this.#channel.start()) || signal.aborted) return this.finish(false)
-        const encoder = (this.#encoder = new Uplink(
-          async (data) => {
-            if (!(await this.#channel.send('opus', data))) throw Error()
-          },
-          () => this.finish(false),
-        ))
-        for (let i = 0; i < pcm.length; i += 320) encoder.write(pcm.subarray(i, i + 320))
-        await encoder.finish()
-        if (!signal.aborted && !(await this.#channel.send('finish'))) this.finish(false)
-      } finally {
-        pcm.fill(0)
-      }
+      if (signal.aborted) return
+      if (!this.#hooks.ready() || document.hidden) return this.finish(true)
+      this.#started = true
+      this.#hooks.state('waiting')
+      if (!(await this.#channel.start())) this.finish(false)
     } catch {
       this.finish(false)
     }
@@ -101,7 +79,6 @@ export class ReportPlayer {
     this.#life.abort()
     clearTimeout(this.#timer)
     const audible = this.#player?.audible
-    this.#encoder?.close()
     this.#player?.close()
     this.#channel.end(interrupted)
     if (this.#started) this.#hooks.state('ready')

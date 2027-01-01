@@ -6,9 +6,10 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { setImmediate as flush } from 'node:timers/promises'
 import { OfficialCall, type CallPhase } from '../src/device/live-call.ts'
+import { trackFocus, taskReports } from '../src/reports/client.ts'
 import type { VoiceGate, VoiceSessionHooks } from '../src/audio/gate.ts'
 
-async function connected(t: TestContext) {
+async function connected(t: TestContext, reports = false) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100000 })
   const mock = (key: string, value: unknown) => {
     const old = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -21,7 +22,10 @@ async function connected(t: TestContext) {
   const window = { AudioEncoder: true, AudioDecoder: true, AudioWorkletNode: true }
   Object.assign(window, { top: window })
   mock('window', window)
+  mock('document', { hidden: false })
   mock('location', new URL('dsh-app://app/'))
+  const taskStates: boolean[] = []
+  const notices: string[] = []
   const ops: string[] = [],
     phases: CallPhase[] = []
   let respond!: (response: Response) => void,
@@ -39,6 +43,8 @@ async function connected(t: TestContext) {
     if (op === 'connect')
       return Response.json({
         ok: !reject,
+        directText: true,
+        reports,
         status: {
           type: 'state',
           phase: 'ready',
@@ -56,6 +62,8 @@ async function connected(t: TestContext) {
     },
     {
       live: () => live,
+      taskChanged: (value) => taskStates.push(value),
+      reportNotice: (message) => notices.push(message),
       state: (p) => phases.push(p),
       begin() {},
       caption() {},
@@ -74,6 +82,12 @@ async function connected(t: TestContext) {
     call,
     ops,
     phases,
+    notices,
+    taskStates,
+    pending: async () => {
+      respond(Response.json({ ok: true, pendingReport: true, events: [] }))
+      await flush()
+    },
     event,
     drop,
     hooks,
@@ -86,6 +100,45 @@ async function connected(t: TestContext) {
     },
   }
 }
+
+test('通话中打字只发送一次文字，超时提示后仍可手动发送下一条', async (t) => {
+  const f = await connected(t)
+  assert.ok(await f.call.sendText('你好'))
+  assert.equal(await f.call.sendText('重复提交'), false)
+  t.mock.timers.tick(28000)
+  await flush()
+  assert.deepEqual(f.ops, ['connect', 'text', 'abort'])
+  assert.match(f.notices.at(-1) ?? '', /未自动重发/)
+  assert.equal(f.phases.at(-1), 'ready')
+  assert.ok(await f.call.sendText('新的问题'))
+  assert.deepEqual(f.ops, ['connect', 'text', 'abort', 'text'])
+})
+
+test('发出文字后掉线，恢复连接时提示且不重发', async (t) => {
+  const f = await connected(t)
+  assert.ok(await f.call.sendText('现在什么状态'))
+  await f.drop()
+  t.mock.timers.tick(600)
+  await flush()
+  assert.equal(f.phases.at(-1), 'ready')
+  assert.deepEqual(f.ops, ['connect', 'text', 'disconnect', 'connect'])
+  assert.match(f.notices.at(-1) ?? '', /未自动重发/)
+})
+
+test('回执没有得到官方响应时只提示，不回退到合成语音或重发', async (t) => {
+  const f = await connected(t, true)
+  await f.pending()
+  t.mock.timers.tick(650)
+  await flush()
+  assert.equal(f.phases.at(-1), 'waiting')
+  t.mock.timers.tick(22000)
+  await flush()
+  t.mock.timers.tick(3000)
+  await flush()
+  assert.deepEqual(f.ops, ['connect', 'focus', 'reportText', 'reportEnd'])
+  assert.equal(f.phases.at(-1), 'ready')
+  assert.match(f.notices.at(-1) ?? '', /未读取回执/)
+})
 
 test('当前任务超过九十秒仍保持通话，完成后才开始完整九十秒，重复状态通知不续期', async (t) => {
   const { call } = await connected(t)
@@ -139,3 +192,72 @@ for (const cause of ['manual', 'session', 'lock', 'ended', 'rejected', 'failure'
     )
   })
 }
+
+for (const mode of ['off', 'custom', 'client'] as const) {
+  test(`回执模式 ${mode} 下前后台任务独立保活，最后一个任务结束后重新计时`, async (t) => {
+    const rows = {
+      front: { id: 'a', running: false, retainedBy: { mainView: 1 } },
+      bg: { id: 'b', running: true },
+    }
+    let notify: () => void = () => {}
+    const release = trackFocus({
+      list: {
+        getSnapshot: () => ({ byId: rows }),
+        subscribe(fn) {
+          notify = fn
+          return () => {}
+        },
+      },
+    })
+    const reset = taskReports.use(mode)
+    t.after(() => {
+      reset()
+      release()
+    })
+    const f = await connected(t)
+    t.mock.timers.tick(150000)
+    assert.equal(f.call.closed, false)
+    rows.front.running = true
+    notify()
+    rows.bg.running = false
+    notify()
+    t.mock.timers.tick(95000)
+    assert.equal(f.call.closed, false)
+    f.call.taskRunning(true)
+    rows.front.running = false
+    notify()
+    t.mock.timers.tick(120000)
+    assert.equal(f.call.closed, false)
+    f.call.taskRunning(false)
+    t.mock.timers.tick(89999)
+    notify()
+    assert.equal(f.call.closed, false)
+    t.mock.timers.tick(1)
+    assert.ok(f.call.closed)
+    assert.deepEqual(f.taskStates, [true, false])
+    assert.deepEqual(
+      f.ops.filter((x) => ['focus', 'reportText'].includes(x)),
+      [],
+    )
+  })
+}
+
+test('通话中关闭回执仍为后台任务保活，手动挂断立即生效', async (t) => {
+  const f = await connected(t, true)
+  const release = trackFocus({
+    list: {
+      getSnapshot: () => ({ byId: { bg: { id: 'other', running: true } } }),
+      subscribe: () => () => {},
+    },
+  })
+  const reset = taskReports.use('off')
+  t.after(() => {
+    reset()
+    release()
+  })
+  t.mock.timers.tick(180000)
+  assert.equal(f.call.closed, false)
+  f.call.close()
+  assert.ok(f.call.closed)
+  assert.deepEqual(f.taskStates, [true])
+})

@@ -32,13 +32,13 @@ test('前端配置白名单和存储失效时拒绝开麦，不静默绕过唤�
   assert.equal(first.vad, 'silero')
   assert.equal(first.profile, 'strict')
   assert.equal(first.duck, true)
-  assert.equal(first.kwsThreshold, 50)
+  assert.equal(first.kwsThreshold / 100, 0.35)
   first.wake = 'template'
   first.word = '你好小松鼠'
   writeSettings(store, first)
   assert.deepEqual(readSettings(store), first)
   assert.equal(db.size, 1)
-  assert.equal(storageKey, 'dsh-xiaozhi-client.audio.v1')
+  assert.equal(storageKey, 'dsh-xiaozhi-client.audio.v2')
   assert.equal(defaults.wake, 'sherpa')
   for (const changes of [
     { wake: 'custom' },

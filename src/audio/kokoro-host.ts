@@ -10,13 +10,16 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import Bzip2 from '@foxglove/wasm-bz2'
+import { fetchModel, releaseSources } from './model-sources.ts'
 import { wave } from '../speech.ts'
 import type { KokoroStatus, SpeechResult } from '../voice-contract.ts'
 
 /** Kokoro v1.1-zh/original fp32. The int8 archive is deliberately not offered:
  * its quantized ONNX path was slower than real time on the test CPU. */
+const [url, mirror] = releaseSources('tts-models/kokoro-multi-lang-v1_1.tar.bz2')
 export const kokoroArchive = {
-  url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2',
+  url,
+  mirror,
   size: 364828737,
   hash: '6875844c082121da6e448dcb1e7f22f579042589e48611907a7d4913e88bed62',
   expanded: 426915840,
@@ -35,6 +38,7 @@ const required = [
 ] as const
 
 type Progress = {
+  source?: KokoroStatus['source']
   phase: 'idle' | 'downloading' | 'extracting' | 'verifying' | 'done' | 'error'
   loaded: number
   error?: string
@@ -96,6 +100,7 @@ export function kokoroStatus(): KokoroStatus {
   const ready = installed()
   return {
     installed: ready,
+    source: ready ? undefined : progress.source,
     installing: !!installing,
     phase: ready ? 'done' : progress.phase === 'done' ? 'idle' : progress.phase,
     loaded: ready ? kokoroArchive.size : progress.loaded,
@@ -132,49 +137,76 @@ async function extract(archive: string, target: string, bzip2: boolean) {
   })
 }
 
-async function installKokoro() {
+async function downloadKokoro(partial: string, lifetime: AbortSignal) {
+  for (const url of [kokoroArchive.url, kokoroArchive.mirror]) {
+    lifetime.throwIfAborted()
+    const source = url === kokoroArchive.url ? '官方' : 'gh-proxy.com'
+    progress = { phase: 'downloading', loaded: 0, source }
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, lifetime, AbortSignal.timeout(1800000)])
+    let stall: ReturnType<typeof setTimeout> | undefined
+    const arm = () => {
+      clearTimeout(stall)
+      stall = setTimeout(() => controller.abort(), 30000)
+    }
+    try {
+      arm()
+      const response = await fetchModel(url, signal)
+      if (response.status !== 200 || !response.body) throw Error('网络下载失败')
+      const length = response.headers.get('content-length')
+      if (length !== null && Number(length) !== kokoroArchive.size) throw Error('模型包大小不符')
+      const file = await open(partial, 'w')
+      try {
+        const reader = response.body.getReader()
+        while (true) {
+          const { done, value } = await reader.read()
+          signal.throwIfAborted()
+          if (done) break
+          if (!value.byteLength) continue
+          arm()
+          const loaded = progress.loaded + value.byteLength
+          if (loaded > kokoroArchive.size) throw Error('模型包过大')
+          await file.writeFile(value)
+          progress = { phase: 'downloading', loaded, source }
+        }
+      } finally {
+        await file.close()
+      }
+      clearTimeout(stall)
+      progress = { phase: 'verifying', loaded: kokoroArchive.size, source }
+      if (statSync(partial).size !== kokoroArchive.size) throw Error('模型包大小不符')
+      if ((await hashFile(partial)) !== kokoroArchive.hash) throw Error('模型包 SHA-256 校验失败')
+      lifetime.throwIfAborted()
+      return
+    } catch (error) {
+      lifetime.throwIfAborted()
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        ['ENOSPC', 'EROFS', 'EACCES', 'EPERM', 'EIO', 'EDQUOT'].includes(String(error.code))
+      )
+        throw Error('无法写入模型，请检查磁盘空间和目录权限。')
+      if (url === kokoroArchive.mirror)
+        throw Error('Kokoro 官方源和镜像均下载或校验失败，请检查网络后重试。')
+      await rm(partial, { force: true })
+    } finally {
+      clearTimeout(stall)
+      controller.abort()
+    }
+  }
+}
+
+async function installKokoro(lifetime: AbortSignal) {
   const root = dataRoot()
   const target = join(root, folder)
   const temp = join(root, '.extract')
   const partial = join(root, folder + '.tar.bz2.partial')
   const archive = join(root, folder + '.tar.bz2')
   const tar = join(root, folder + '.tar')
-  const controller = new AbortController()
-  let stalled = false
-  let stall: ReturnType<typeof setTimeout> | undefined
-  const arm = () => {
-    clearTimeout(stall)
-    stall = setTimeout(() => {
-      stalled = true
-      controller.abort()
-    }, 30000)
-  }
   try {
     await mkdir(root, { recursive: true })
     await rm(temp, { recursive: true, force: true })
-    progress = { phase: 'downloading', loaded: 0 }
-    arm()
-    const response = await fetch(kokoroArchive.url, { redirect: 'follow', signal: controller.signal })
-    if (!response.ok || !response.body) throw Error('网络下载失败')
-    const length = Number(response.headers.get('content-length'))
-    if (Number.isFinite(length) && length !== kokoroArchive.size) throw Error('模型包大小不符')
-    const file = await open(partial, 'w')
-    try {
-      const reader = response.body.getReader()
-      while (true) {
-        arm()
-        const { done, value } = await reader.read()
-        if (done) break
-        await file.write(value)
-        progress = { phase: 'downloading', loaded: progress.loaded + value.byteLength }
-        if (progress.loaded > kokoroArchive.size) throw Error('模型包过大')
-      }
-    } finally {
-      await file.close()
-    }
-    progress = { phase: 'verifying', loaded: kokoroArchive.size }
-    if (statSync(partial).size !== kokoroArchive.size) throw Error('模型包大小不符')
-    if ((await hashFile(partial)) !== kokoroArchive.hash) throw Error('模型包 SHA-256 校验失败')
+    await downloadKokoro(partial, lifetime)
     await rename(partial, archive)
     progress = { phase: 'extracting', loaded: kokoroArchive.size }
     await mkdir(temp, { recursive: true })
@@ -206,11 +238,7 @@ async function installKokoro() {
     await rm(tar, { force: true })
     progress = { phase: 'done', loaded: kokoroArchive.size }
   } catch (error) {
-    const detail = stalled
-      ? '下载超时，请检查网络后重试。'
-      : error instanceof Error
-        ? error.message.replace(/\s+/g, ' ').trim().slice(0, 120)
-        : ''
+    const detail = error instanceof Error ? error.message.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
     const checksumOrExtract =
       error instanceof Error && /SHA-256|校验|不完整|大小|过大|tar /.test(error.message)
     progress = {
@@ -226,15 +254,13 @@ async function installKokoro() {
       await rm(tar, { force: true })
       await rm(temp, { recursive: true, force: true })
     } catch {}
-  } finally {
-    clearTimeout(stall)
   }
 }
 
 /** Start or join an explicit, user-requested model download. Returns at once. */
-export function startKokoroInstall() {
+export function startKokoroInstall(lifetime = new AbortController().signal) {
   if (installed() || installing) return kokoroStatus()
-  installing = installKokoro().finally(() => {
+  installing = installKokoro(lifetime).finally(() => {
     installing = undefined
   })
   return kokoroStatus()
@@ -313,7 +339,7 @@ export async function kokoroSpeak(
   if (!installed())
     return {
       ok: false,
-      message: 'Kokoro 本机朗读模型尚未下载，请到语音设置下载模型，或切回 Windows 系统语音。',
+      message: 'Kokoro 本机朗读模型尚未下载，请到语音设置下载模型，或切回系统语音。',
     }
   if (signal.aborted) return undefined
   try {

@@ -56,12 +56,21 @@ export function createOtaClient(
   return {
     last: (signal: AbortSignal) => report(false, signal),
     check: (signal: AbortSignal) => report(true, signal),
-    async activation(action: ActivationOperation, signal: AbortSignal): Promise<ActivationReply> {
+    async activation(
+      action: ActivationOperation,
+      signal: AbortSignal,
+      displayedCode?: string,
+    ): Promise<ActivationReply> {
       if (action !== GET_CODE && action !== CHECK_BINDING) throw Error('未知的激活操作。')
       const data = await post(action, action === CHECK_BINDING ? VERIFY_ONCE : SHOW_CODE_ONCE, signal)
       const result = activationReply(data)
-      if (!result || (action === CHECK_BINDING && result.state === 'code'))
-        return { state: 'failed', reason: 'format' }
+      if (!result) return { state: 'failed', reason: 'format' }
+      // A challenge-free check repeats OTA and can return the code again.
+      // Compare only in memory. Never send or expose a code from a status check.
+      if (action === CHECK_BINDING && result.state === 'code') {
+        if (!displayedCode) return { state: 'failed', reason: 'format' }
+        return { state: result.code === displayedCode ? 'pending' : 'no-code' }
+      }
       return result
     },
   }

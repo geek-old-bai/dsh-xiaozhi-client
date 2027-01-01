@@ -4,17 +4,19 @@
 
 ## 模型下载
 
-仅在点击对应下载按钮或实际启用所选模型时联网。已通过 SHA-256 校验的本机缓存优先。除流式 Zipformer 与 Kokoro 只使用固定官方源外，官方源失败、连续 12 秒无数据、超时或文件校验失败时，自动尝试下表中的 ModelScope 资源。手动取消会结束当前请求。流式模型包为 74,004,050 字节，下载总时限 600 秒，连续 12 秒无数据仍会超时，内存解包校验时限 120 秒。Kokoro fp32 归档为 364,828,737 字节，只在用户于语音设置点击下载时获取；官方源不可达时不会自动切换。公开模型下载不附带小智账号、设备密钥、唤醒词或音频。
+优先复用已校验的本机缓存。仅在点击下载或实际启用所选模型时联网。每次需要下载时先访问官方源，连接失败、超时、大小或 SHA-256 不匹配时自动切换至下表的固定镜像。手动取消后不切换。所有下载均使用 HTTPS，不附带小智账号、设备密钥、唤醒词或音频。备用服务可见请求的模型路径和网络地址。
 
-| 用途 | 官方首选 | ModelScope 备用 |
+Silero 与唤醒模型使用 ModelScope。声纹、流式识别和 Kokoro 通过第三方 gh-proxy.com 镜像下载原始发行文件，文件长度和 SHA-256 必须与官方版本完全一致。前四类模型连续 12 秒没有下载数据即超时。流式模型每个来源的总时限为 600 秒，内存解包校验时限为 120 秒。Kokoro 只在语音设置中手动下载，每个来源连续 30 秒无数据或总计 30 分钟即超时。官方小智通话无需下载 Kokoro。
+
+| 用途 | 官方首选 | 备用镜像 |
 | --- | --- | --- |
 | Silero VAD v6.3 | [snakers4/silero-vad 固定提交](https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx) | [42ailab 镜像固定版本](https://modelscope.cn/models/42ailab/Silero-VAD-ONNX/resolve/3488fc0e2f9fcbe3148f31de1978e7c3a7c5fb6a/silero_vad.onnx)，文件完全相同 |
 | 中文热词 | [k2-fsa/sherpa-onnx 官方移动版压缩包](https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01-mobile.tar.bz2) | [pkufool 的完整量化版](https://modelscope.cn/models/pkufool/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01)，[固定版本词表](https://modelscope.cn/models/pkufool/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01/resolve/f360c3af05b218887669bf03d69d63042a1cd4e6/tokens.txt) | 
-| 声纹 CAM++ · 中文 | [k2-fsa/sherpa-onnx 官方声纹模型](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx) | 无（仅官方源） |
-| 流式 Zipformer · 中文 14M int8（实时草稿） | [k2-fsa/sherpa-onnx 官方归档](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2) | 无（仅官方源） |
-| Kokoro v1.1-zh 多语种 fp32（可选本机朗读） | [k2-fsa/sherpa-onnx 官方归档](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) | 无（仅官方源） |
+| 声纹 CAM++ · 中文 | [k2-fsa/sherpa-onnx 官方声纹模型](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx) | [gh-proxy.com 镜像](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx) |
+| 流式 Zipformer · 中文 14M int8（实时草稿） | [k2-fsa/sherpa-onnx 官方归档](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2) | [gh-proxy.com 镜像](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2) |
+| Kokoro v1.1-zh 多语种 fp32（可选本机朗读） | [k2-fsa/sherpa-onnx 官方归档](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) | [gh-proxy.com 镜像](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) |
 
-中文热词官方压缩包为 15,292,881 字节，先验证整包，再在内存中读取固定的四个文件范围并逐项校验。移动版保留原始浮点解码器。ModelScope 的另一组文件使用量化解码器，两种版本的结果可能略有差异。插件按套选用，禁止混用版本。流式 Zipformer 归档为 74,004,050 字节，解压后的 tar 为 81,356,800 字节，同样只按固定偏移取出四个 int8 文件并在主线程逐项校验，不执行归档中的任何路径或脚本。Kokoro 归档为 364,828,737 字节，解压后的 tar 为 426,915,840 字节，解包后约 407 MiB；安装时先校验整包，再解包并逐项核验关键文件，缓存在 `<DSH_HOME>/xiaozhi-tts/kokoro-multi-lang-v1_1`。缓存只保留已验证的权重和词表。下载清单由 `src/audio/catalog.ts`、`src/audio/zipformer.ts`、`src/audio/stream-asr.ts` 和 `src/audio/kokoro-host.ts` 固定，界面不接受任意远程地址。
+中文热词官方压缩包为 15,292,881 字节，先验证整包，再在内存中读取固定的四个文件范围并逐项校验。移动版保留原始浮点解码器。ModelScope 的另一组文件使用量化解码器，两种版本的结果可能略有差异。插件按套选用，禁止混用版本。流式 Zipformer 归档为 74,004,050 字节，解压后的 tar 为 81,356,800 字节，同样只按固定偏移取出四个 int8 文件并在主线程逐项校验，不执行归档中的任何路径或脚本。Kokoro 归档为 364,828,737 字节，解压后的 tar 为 426,915,840 字节，解包后约 407 MiB；安装时先校验整包，再解包并逐项核验关键文件，缓存在 `<DSH_HOME>/xiaozhi-tts/kokoro-multi-lang-v1_1`。缓存只保留已验证的权重和词表。下载清单由 `src/audio/model-sources.ts`、`src/audio/catalog.ts`、`src/audio/zipformer.ts`、`src/audio/stream-asr.ts` 和 `src/audio/kokoro-host.ts` 固定，界面不接受任意远程地址。
 
 | 数据文件 | 固定 SHA-256 |
 | --- | --- |

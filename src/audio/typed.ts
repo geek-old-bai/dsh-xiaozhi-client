@@ -49,7 +49,7 @@ export async function typedAudio(text: string, signal: AbortSignal): Promise<Int
   if (!response.ok || !response.data)
     return (
       response.message ||
-      '本机没有可用的' + (language === 'en-US' ? '英文' : '中文') + '声音。请检查 Windows 语音设置。'
+      '本机没有可用的' + (language === 'en-US' ? '英文' : '中文') + '声音。请检查系统朗读设置。'
     )
   const bytes = fromBase64(response.data)
   try {

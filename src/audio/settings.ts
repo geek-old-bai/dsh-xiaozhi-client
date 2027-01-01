@@ -44,7 +44,7 @@ export const defaults: Readonly<AudioSettings> = Object.freeze({
   profile: 'strict',
   duck: true,
   cuaContinue: true,
-  kwsThreshold: 50,
+  kwsThreshold: 35,
   mode: 2,
   sensitivity: 50,
   onsetMs: 100,
@@ -68,7 +68,8 @@ export const defaults: Readonly<AudioSettings> = Object.freeze({
 })
 
 export class AudioSetupError extends Error {}
-export const storageKey = 'dsh-xiaozhi-client.audio.v1'
+const previousKey = 'dsh-xiaozhi-client.audio.v1'
+export const storageKey = 'dsh-xiaozhi-client.audio.v2'
 const inRange = (n: unknown, min: number, max: number, step = 1) =>
   typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max && n % step === 0
 
@@ -115,10 +116,15 @@ export function validSettings(value: unknown): value is AudioSettings {
 export type PreferenceStore = Pick<Storage, 'getItem' | 'setItem'>
 export function readSettings(store: Pick<PreferenceStore, 'getItem'>) {
   try {
-    const raw = store.getItem(storageKey)
+    const saved = store.getItem(storageKey)
+    const raw = saved ?? store.getItem(previousKey)
     if (raw === null) return { ...defaults }
     if (raw.length < 2048) {
       const data: unknown = JSON.parse(raw)
+      // A v1 record did not distinguish the old default from an explicit 0.50.
+      // New saves (including an explicit 0.50) always take precedence.
+      if (saved === null && isRecord(data) && data.kwsThreshold === 50)
+        data.kwsThreshold = defaults.kwsThreshold
       if (validSettings(data)) return data
       if (isRecord(data)) {
         const before = {
@@ -137,7 +143,7 @@ export function readSettings(store: Pick<PreferenceStore, 'getItem'>) {
         if (validSettings(before)) return before
         // An incomplete new record can't masquerade as a previous version.
         if (['profile', 'duck', 'kwsThreshold'].every((key) => !Object.hasOwn(data, key))) {
-          const previous = { ...before, profile: 'strict', duck: true, kwsThreshold: 50 }
+          const previous = { ...before, profile: 'strict', duck: true, kwsThreshold: defaults.kwsThreshold }
           if (
             validSettings(previous) &&
             previous.vad !== 'silero' &&

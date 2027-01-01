@@ -145,6 +145,10 @@ export function attachAudioSettings(
   const field = (key: string) => el<HTMLInputElement>('ap' + key)
   const button = (key: string) => el<HTMLButtonElement>('ap' + key)
   const dialog = el<HTMLDialogElement>('audioPreferences')
+  if (/^Mac/i.test(navigator.platform)) {
+    const windowsWake = dialog.querySelector<HTMLOptionElement>('#apWake option[value="windows"]')
+    if (windowsWake) windowsWake.hidden = windowsWake.disabled = true
+  }
   const banner = el('wakeBanner')
   const note = el('apNote')
   const voiceNote = (text: string) => {
@@ -260,7 +264,7 @@ export function attachAudioSettings(
       download.textContent = '下载中…'
       state.textContent =
         status.phase === 'downloading'
-          ? '正在下载 ' + (percent ?? 0) + '%'
+          ? (status.source ? status.source + ' · ' : '') + '正在下载 ' + (percent ?? 0) + '%'
           : status.phase === 'extracting'
             ? '正在解包模型，请稍候…'
             : status.phase === 'verifying'

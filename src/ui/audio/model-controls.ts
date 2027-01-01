@@ -8,7 +8,7 @@ import type { ModelId, Progress } from '../../audio/catalog.ts'
 const downloadIcon =
   '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>'
 export const modelControls = `<section class="ap-models" id="apModels" aria-label="离线模型">
- <div class="ap-model-heading"><h3>离线模型</h3><span>首次开麦自动下载，官方源不可用时切换至 ModelScope。</span></div>
+ <div class="ap-model-heading"><h3>离线模型</h3><span>优先从官方源下载，失败时自动切换到镜像。</span></div>
  <div class="ap-grid" id="apModelGrid"></div>
 </section>`
 

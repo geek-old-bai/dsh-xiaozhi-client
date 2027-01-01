@@ -4,6 +4,7 @@
 
 import type { NativeModels } from './audio/native-models.ts'
 import { LocalSpeech, wave } from './speech.ts'
+import { MacSpeech } from './mac-speech.ts'
 import { kokoroSpeak, kokoroStatus, startKokoroInstall } from './audio/kokoro-host.ts'
 import {
   voiceRevision,
@@ -68,8 +69,14 @@ export function voiceHandler(
   }
 }
 
-type Engine = Pick<LocalSpeech, 'ready' | 'synthesize' | 'recognize' | 'close' | 'closed'> &
-  Partial<Pick<LocalSpeech, 'dictate' | 'wake'>>
+type Engine = Pick<LocalSpeech, 'ready' | 'recognize' | 'close' | 'closed'> & {
+  synthesize(
+    text: string,
+    language: 'zh-CN' | 'en-US',
+    slow: boolean,
+    signal?: AbortSignal,
+  ): Promise<Buffer | undefined>
+} & Partial<Pick<LocalSpeech, 'dictate' | 'wake'>>
 /** Subset of the DSH `speechToText` service used for the local companion. */
 export type DshSpeech = {
   snapshot(): {
@@ -120,7 +127,7 @@ export function alignedSpeech(pcm: Buffer) {
 
 export function createSpeechHandler(
   lifetime: AbortSignal,
-  create: () => Engine = () => new LocalSpeech(),
+  create: () => Engine = () => (process.platform === 'darwin' ? new MacSpeech() : new LocalSpeech()),
   dsh?: () => DshSpeech | undefined,
   tts?: () => DshTts | undefined,
   native?: Pick<NativeModels, 'hasSenseVoice' | 'infer'>,
@@ -134,7 +141,7 @@ export function createSpeechHandler(
     engine = undefined
   }
   lifetime.addEventListener('abort', close, { once: true })
-  // A short, bounded PCM segment is handled by System.Speech over stdio. Never save input to disk.
+  // Microphone PCM stays in memory. Only macOS synthesized output needs a temporary WAV.
   const run = async (
     input: Record<string, unknown>,
     signal: AbortSignal,
@@ -188,7 +195,7 @@ export function createSpeechHandler(
     clearTimeout(idle)
     try {
       if (op === 'kokoro-info') return { ok: true, kokoro: kokoroStatus() }
-      if (op === 'kokoro-download') return { ok: true, kokoro: startKokoroInstall() }
+      if (op === 'kokoro-download') return { ok: true, kokoro: startKokoroInstall(lifetime) }
       if (op === 'tts-info') return { ok: true, dshSpeak: dshTtsReady() }
       if (op === 'speak-dsh') {
         const spoken = await dshSpeak(text as string, signal)
@@ -252,9 +259,29 @@ export function createSpeechHandler(
           ...(commandReady() ? { commands: true } : {}),
         }
       if (op === 'speak') {
-        const sample = await worker.synthesize(text as string, language as 'zh-CN' | 'en-US', slow === true)
-        if (!sample || lifetime.aborted || signal.aborted) return { ok: false }
+        const sample = await worker.synthesize(
+          text as string,
+          language as 'zh-CN' | 'en-US',
+          slow === true,
+          signal,
+        )
+        if (!sample) {
+          if (worker instanceof MacSpeech) {
+            const english = language === 'en-US'
+            const installed = english ? available.english : available.speech
+            return {
+              ok: false,
+              message: installed
+                ? 'macOS 系统声音合成失败。请在系统设置中搜索「系统声音」，试听或更换声音。'
+                : 'Mac 没有可用的' +
+                  (english ? '英文' : '普通话') +
+                  '声音。请在系统设置中搜索「系统声音」，添加对应语言的声音。',
+            }
+          }
+          return { ok: false }
+        }
         try {
+          if (lifetime.aborted || signal.aborted) return { ok: false }
           return { ok: true, data: wave(sample).toString('base64') }
         } finally {
           sample.fill(0)

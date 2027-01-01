@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { validDeviceText } from '../voice-contract.ts'
 import type { XiaozhiService } from '../service.ts'
 import type { PanelContext, PanelState } from '../../types/ui.d.ts'
-import { GET_CODE, CHECK_BINDING, displayMs } from '../activation-contract.ts'
+import { GET_CODE, CHECK_BINDING } from '../activation-contract.ts'
+
+import { activationFlow, waitingMessage, retryMessage } from './activation-flow.ts'
 
 export function controller(core: XiaozhiService, signal: AbortSignal): PanelContext {
   let notice = ''
@@ -17,6 +20,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
   let state: Readonly<PanelState> = Object.freeze({
     phase: 'idle',
     typed: false,
+    taskRunning: false,
     armed: false,
     word: settings.word,
     vad: settings.vad,
@@ -43,10 +47,9 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
   }
   let session: AbortController | undefined
   let call: ReturnType<XiaozhiService['callCurrent']> | undefined
-  let expiry: ReturnType<typeof setTimeout> | undefined
   function clearCode() {
-    clearTimeout(expiry)
-    if (state.code) publish({ code: '', binding: 'unknown' })
+    activation.stop()
+    if (state.code || state.binding === 'checking') publish({ code: '', binding: 'unknown', message: '' })
   }
   function end(message = '') {
     const old = call
@@ -54,13 +57,12 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
     session?.abort()
     session = undefined
     old?.close()
-    publish({ phase: 'idle', typed: false, armed: false, message })
+    publish({ phase: 'idle', typed: false, armed: false, taskRunning: false, message })
   }
   signal.addEventListener(
     'abort',
     () => {
       listeners.clear()
-      clearTimeout(expiry)
       end()
       state = Object.freeze({
         ...state,
@@ -71,42 +73,48 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
         history: Object.freeze([]),
         phase: 'idle',
         typed: false,
+        taskRunning: false,
         message: '',
       })
     },
     { once: true },
   )
   const available = () => !signal.aborted && state.phase === 'idle' && state.binding !== 'checking'
-  async function activate(action: typeof GET_CODE | typeof CHECK_BINDING) {
-    if (!available()) return
-    if (action === GET_CODE) clearCode()
-    publish({ binding: 'checking', message: '正在查询设备…' })
-    try {
-      const reply = await core.ota.activation(action, signal)
-      if (signal.aborted) return
-      if (reply.state === 'code') {
-        expiry = setTimeout(() => {
-          if (state.code)
-            publish({ code: '', binding: 'unknown', message: '激活码已隐藏，请按需重新获取。' })
-        }, displayMs)
+  const activation = activationFlow(core.ota, signal, {
+    live: () => !signal.aborted && state.phase === 'idle',
+    start(action, automatic) {
+      if (!automatic)
         publish({
-          binding: 'code',
-          code: reply.code,
-          message: '请在小智官方控制台输入激活码，再检查绑定。',
+          binding: 'checking',
+          message: '正在查询设备…',
+          ...(action === GET_CODE ? { code: '' } : {}),
         })
+    },
+    result(reply, waiting) {
+      if (reply.state === 'code') {
+        publish({ binding: 'code', code: reply.code, message: waitingMessage })
       } else if (reply.state === 'bound' || reply.state === 'not-required') {
-        clearCode()
-        publish({ binding: 'bound', message: '设备已就绪，可以开始通话。' })
-      } else if (reply.state === 'pending') {
-        publish({ binding: 'pending', message: '正在等待绑定，请在官方控制台完成操作。' })
+        publish({ code: '', binding: 'bound', message: '设备已就绪，可以开始通话。' })
+      } else if (reply.state === 'refresh-needed') {
+        publish({ code: '', binding: 'bound', message: '已确认绑定，配置待更新' })
+      } else if (reply.state === 'pending' || waiting) {
+        publish({
+          binding: 'pending',
+          message:
+            reply.state === 'failed'
+              ? retryMessage
+              : waiting
+                ? waitingMessage
+                : '正在等待绑定，请在官方控制台完成操作。',
+        })
       } else {
-        clearCode()
-        publish({ binding: 'failed', message: '暂时无法确认绑定，请稍后重新获取激活码。' })
+        publish({ code: '', binding: 'failed', message: '暂时无法确认绑定，请稍后重新获取激活码。' })
       }
-    } catch {
-      publish({ binding: 'failed', message: '设备查询未完成，请检查网络。' })
-    }
-  }
+    },
+    expired() {
+      publish({ code: '', binding: 'unknown', message: '激活码已隐藏，请按需重新获取。' })
+    },
+  })
   let typedMessage = ''
   function beginTurn() {
     const { userText, assistantText } = state
@@ -121,7 +129,6 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
     if (!available()) return false
     clearCode()
     typedMessage = text || ''
-    let pcm: Int16Array | undefined
     const active = (session = new AbortController())
     const live = () => !signal.aborted && !active.signal.aborted
     publish({ phase: 'preparing', typed: !!text, message: '正在准备语音…' })
@@ -134,14 +141,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
         end(issue.message)
         return false
       }
-      if (text) {
-        const result = await core.typedAudio(text, active.signal)
-        if (typeof result === 'string') {
-          if (live()) end(result)
-          return false
-        }
-        pcm = result
-      } else
+      if (!text)
         await core.prepareVoice(active.signal, (message) => {
           if (live()) publish({ message })
         })
@@ -152,6 +152,9 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
       }, active.signal)
       if (!live()) return false
       call = core.callCurrent({
+        taskChanged: (taskRunning) => {
+          if (live()) publish({ taskRunning })
+        },
         reportNotice: (message) => {
           if (live()) publish({ message })
         },
@@ -172,21 +175,28 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
           if (live()) end(activation ? '请先打开「小智设备」完成设备绑定。' : message)
         },
       })
-      await call.start(pcm ? 'text' : 'voice')
+      await call.start(text ? 'text' : 'voice')
       if (!live()) return false
-      if (pcm) {
-        if (document.hidden || !(await call.sendPcm(pcm))) {
-          if (live()) end('文字没有发出，请重试。')
-          return false
-        }
-      }
+      if (text) return submit(call, text)
       return true
     } catch (error) {
       if (live()) end(core.message(error) || '通话未能启动，请检查设备和麦克风。')
       return false
-    } finally {
-      pcm?.fill(0)
     }
+  }
+
+  async function submit(link: NonNullable<typeof call>, text: string) {
+    typedMessage = text
+    try {
+      if (!document.hidden && (await link.sendText(text))) return true
+    } catch {
+      // The device may already have received the request.
+    }
+    if (link === call) {
+      typedMessage = ''
+      publish({ message: '未确认文字请求，请检查客户端版本和连接。未自动重发。' })
+    }
+    return false
   }
 
   return {
@@ -205,30 +215,8 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
       await start()
     },
     async send(text) {
-      if (signal.aborted || document.hidden || !text.trim() || text.length > 120) return false
-      if (state.typed && state.phase === 'ready' && call && session) {
-        const link = call
-        const active = session
-        publish({ phase: 'preparing', message: '正在准备语音…' })
-        try {
-          const pcm = await core.typedAudio(text.trim(), active.signal)
-          if (typeof pcm === 'string') {
-            if (link === call) publish({ phase: 'ready', message: pcm })
-            return false
-          }
-          try {
-            if (link !== call || active.signal.aborted) return false
-            typedMessage = text.trim()
-            if (!document.hidden && (await link.sendPcm(pcm))) return true
-            if (link === call) publish({ phase: 'ready', message: '文字未发出。' })
-          } finally {
-            pcm.fill(0)
-          }
-        } catch {
-          if (link === call) end('未能发送消息。')
-        }
-        return false
-      }
+      if (signal.aborted || document.hidden || !validDeviceText(text)) return false
+      if (state.phase === 'ready' && call && session) return submit(call, text.trim())
       return start(text.trim())
     },
     hangup() {
@@ -243,8 +231,9 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
     interrupt() {
       if (state.phase === 'waiting' || state.phase === 'speaking') call?.interrupt()
     },
-    getCode: () => activate(GET_CODE),
-    verify: () => activate(CHECK_BINDING),
+    getCode: () => activation.run(GET_CODE),
+    verify: () => activation.run(CHECK_BINDING),
+    cancelBinding: clearCode,
     configure(patch) {
       if (!available()) return
       try {

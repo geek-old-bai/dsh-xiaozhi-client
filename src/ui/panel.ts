@@ -182,7 +182,7 @@ export function defaultPanel(
     controls.hangup.hidden = idle
     controls.wake.hidden = s.typed || s.phase !== 'ready' || !s.armed
     controls.interrupt.hidden = s.phase !== 'waiting' && s.phase !== 'speaking'
-    input.disabled = busy || !(idle || (s.typed && s.phase === 'ready'))
+    input.disabled = busy || !(idle || s.phase === 'ready')
     count()
     if (
       latest?.history === s.history &&

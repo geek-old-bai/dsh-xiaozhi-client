@@ -8,6 +8,17 @@ import { labels, detail } from './labels.ts'
 import type { ClientLocale } from '../../types/ui.d.ts'
 
 function text(source: string, extra: Dictionary = {}): string {
+  const translated = translate(source, extra)
+  if (
+    typeof navigator !== 'undefined' &&
+    /^Mac/i.test(navigator.platform) &&
+    source.includes('Windows 系统语音')
+  )
+    return translated.replaceAll('Windows 系统语音', 'macOS 系统声音').replaceAll('Windows', 'macOS')
+  return translated
+}
+
+function translate(source: string, extra: Dictionary): string {
   const id = current()
   if (id === 'zh') return source
   const plain = source.trim()

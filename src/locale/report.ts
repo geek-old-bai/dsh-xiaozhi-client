@@ -182,15 +182,7 @@ export function lookup(locale: Language, table: Dictionary, key: string) {
 export function reportText(locale: Language, key: keyof typeof reports) {
   return lookup(locale, reports, key)
 }
-export function cue(locale: Language, chineseVoice = false) {
-  if (chineseVoice && locale !== 'zh')
-    return (
-      '请调用任务回执工具 dsh_task_report，只用' +
-      ['中文', '英语', '日语', '西班牙语', '法语', '德语', '俄语', '葡萄牙语', '韩语'][
-        locales.indexOf(locale)
-      ] +
-      '朗读本轮任务回执，不要执行操作。'
-    )
+export function cue(locale: Language) {
   return locale === 'zh'
     ? '请调用任务回执工具 dsh_task_report，只朗读本轮任务回执，不要执行操作。'
     : 'Call dsh_task_report. Read only this task result in ' +

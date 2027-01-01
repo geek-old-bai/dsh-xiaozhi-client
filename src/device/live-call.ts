@@ -4,6 +4,7 @@
 
 import { recordCall, type CallReason } from '../call-history.ts'
 import type { CallWindow, ComputerActivity } from '../call-window.ts'
+import { followFocus, running } from '../reports/client.ts'
 import { DevicePort } from './port.ts'
 import { Downlink, Uplink } from '../audio/codec.ts'
 import type { VoiceGate, VoiceSessionHooks } from '../audio/gate.ts'
@@ -13,6 +14,7 @@ import { AudioSetupError } from '../audio/settings.ts'
 
 export type CallPhase = 'connecting' | 'permission' | 'ready' | 'hearing' | 'waiting' | 'speaking'
 export type CallEvents = {
+  taskChanged?(active: boolean): void
   reportNotice?(text: string): void
   live(): boolean
   interrupted?(): void
@@ -43,15 +45,21 @@ export class OfficialCall {
   #recovering = false
   #lastRecovery = -Infinity
   #task = false
+  #explicitTask = false
   #idleUntil = 0
   get reconnecting() {
     return this.#recovering
   }
-  /** Only actual changes to the bound DSH running flag affect idle time.
-   * A render, a transport retry or a progress notification is not speech. */
+  /** Extension-owned work and DSH sessions can overlap. Either keeps this call alive. */
   taskRunning(active: boolean) {
+    this.#explicitTask = active
+    this.#syncTasks()
+  }
+  #syncTasks() {
+    const active = this.#explicitTask || running()
     if (this.closed || active === this.#task) return
     this.#task = active
+    this.#events.taskChanged?.(active)
     this.#idleUntil = active ? 0 : Date.now() + 90000
     if (this.#phase === 'ready') this.#idle()
   }
@@ -114,9 +122,6 @@ export class OfficialCall {
       message: (text) => {
         if (this.#port === port && this.#valid()) this.#events.reportNotice?.(text)
       },
-      running: (active) => {
-        if (this.#port === port && this.#valid()) this.taskRunning(active)
-      },
     })
     return port
   }
@@ -136,6 +141,8 @@ export class OfficialCall {
     this.#gate?.setEngaged(this.#localReading || phase === 'waiting' || phase === 'speaking')
     this.#events.state(phase)
     if (phase === 'ready') {
+      const notice = this.#port.takeReportNotice()
+      if (notice) this.#events.reportNotice?.(notice)
       if (!resume) this.#idleUntil = 0
       this.#idle()
       return
@@ -144,6 +151,11 @@ export class OfficialCall {
     const token = this.#epoch
     this.#timeout = setTimeout(() => {
       if (this.closed || this.#epoch !== token || this.#phase !== phase) return
+      if (this.#textPending && (phase === 'waiting' || phase === 'speaking')) {
+        this.#interrupt(false, false)
+        this.#events.reportNotice?.('未收到小智的完整语音回复，未自动重发。')
+        return
+      }
       if (
         (phase === 'waiting' || phase === 'speaking') &&
         this.#valid() &&
@@ -166,6 +178,7 @@ export class OfficialCall {
   }
   #reset() {
     this.#epoch++
+    this.#textPending = false
     this.#finishAck = undefined
     this.#encoder?.close()
     this.#encoder = undefined
@@ -228,6 +241,27 @@ export class OfficialCall {
       this.close('小智通话中断，请检查网络后再拨。', false, 'transport')
   }
   #textOnly = false
+  #textPending = false
+  async sendText(text: string) {
+    if (
+      !this.#valid() ||
+      this.#phase !== 'ready' ||
+      this.#recovering ||
+      this.#localReading ||
+      document.hidden ||
+      !this.#port.canSendText
+    )
+      return false
+    this.#reset()
+    const token = this.#epoch
+    this.#textPending = true
+    this.#events.begin()
+    this.#state('waiting')
+    const ack = (this.#finishAck = this.#port.sendText(text))
+    const result = await ack
+    if (!result.ok && this.#valid(token)) this.#interrupt(false, false)
+    return result.ok
+  }
   async sendPcm(pcm: Int16Array) {
     if (
       !this.#textOnly ||
@@ -250,10 +284,12 @@ export class OfficialCall {
     if (this.#connected || !this.#valid()) return
     this.#textOnly = mode === 'text'
     this.#connected = true
+    // Local activity is independent of MCP consent, transport and reconnects.
+    followFocus(() => this.#syncTasks(), this.signal)
     this.#surface?.warm()
     this.#state('connecting')
     try {
-      if (!window.AudioEncoder || !window.AudioDecoder || !window.AudioWorkletNode) {
+      if (!window.AudioDecoder || (!this.#textOnly && (!window.AudioEncoder || !window.AudioWorkletNode))) {
         return this.close('当前 DSH 缺少 Opus 音频支持。请升级桌面端。')
       }
       const res = await this.#port.connect({ kind: 'official' })
@@ -381,10 +417,12 @@ export class OfficialCall {
       if (!this.#valid(token)) return
       await this.#player?.drain()
       if (!this.#valid(token)) return
+      const missing = this.#textPending && !this.#player?.audible
       this.#port.drained()
       this.#interrupted = false
       this.#reset()
       this.#state('ready')
+      if (missing) this.#events.reportNotice?.('未收到小智的完整语音回复，未自动重发。')
     } catch {
       this.#error(token)
     }
@@ -393,6 +431,7 @@ export class OfficialCall {
    * DSH binding. Never retry an utterance, a tool reply or a readout. */
   async #recover(reason: 'socket' | 'bridge') {
     const previous = this.#port
+    const awaitingReply = this.#textPending || previous.readingReport
     this.#lastRecovery = performance.now()
     this.#recovering = true
     recordCall(reason)
@@ -420,6 +459,7 @@ export class OfficialCall {
       this.#recovering = false
       recordCall('restored')
       this.#state('ready', true)
+      if (awaitingReply) this.#events.reportNotice?.('未收到小智的完整语音回复，未自动重发。')
     } catch {
       this.close('无法恢复语音，请重新连接。', false, 'reconnectFailed')
     }
@@ -454,6 +494,7 @@ export class OfficialCall {
     const token = this.#epoch
     try {
       if (event.type === 'caption') {
+        if (this.#textPending && event.speaker === 'child') return
         const text = event.text.trim()
         if (!text) return
         this.#events.caption(event.speaker, text)
