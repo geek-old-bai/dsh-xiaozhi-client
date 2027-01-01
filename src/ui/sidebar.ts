@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import type { XiaozhiService } from '../service.ts'
+import { mountSettings } from './report-settings.ts'
 import { locale } from '../locale/view.ts'
 type Dispose = () => void
 type ReactHost = {
@@ -12,7 +14,7 @@ type ReactHost = {
 export type SidebarHost = {
   slots: {
     inject(slot: string, register: () => Dispose): unknown
-    register(slot: Record<string, unknown>, component: () => unknown): Dispose
+    register(slot: Record<string, unknown>, component: (props: { close?: () => void }) => unknown): Dispose
   }
   layout: { selectPanel(id: string): void }
 }
@@ -21,6 +23,7 @@ export function registerSidebar(
   ctx: SidebarHost,
   react: ReactHost,
   id: string,
+  core: XiaozhiService,
   mount: (host: HTMLElement, open: () => void) => Dispose,
 ) {
   const { createElement: h, useRef, useEffect } = react
@@ -58,6 +61,31 @@ export function registerSidebar(
       }),
     )
   }
+  function Settings({ close }: { close?: () => void }) {
+    const host = useRef(null)
+    useEffect(
+      () =>
+        host.current
+          ? mountSettings(host.current, core, () => {
+              close?.()
+              ctx.layout.selectPanel(id)
+            })
+          : undefined,
+      [close],
+    )
+    return h('div', { ref: host, 'data-xiaozhi-client': 'settings' })
+  }
+  ctx.slots.inject('settings.section', () =>
+    ctx.slots.register(
+      {
+        name: 'settings.section',
+        id,
+        order: 60,
+        label: () => locale.text('小智客户端'),
+      },
+      Settings,
+    ),
+  )
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: id }, Panel))
   const name = 'sidebar.panellist'
   ctx.slots.inject(name, () => {

@@ -77,7 +77,8 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
       }
       clear()
       previous = next
-      robot.enable(!next.hidden?.includes('floating'))
+      // The default main panel already owns visible in-call controls.
+      robot.enable((!sidebar || next !== defaults) && !next.hidden?.includes('floating'))
       const { signal } = (view = new AbortController())
       const panel: PanelContext = {
         signal,
@@ -149,6 +150,8 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
       life.abort()
       clear()
       occupied.delete(host)
+      // Mount the floating controls before retaining a background microphone.
+      if (!lifetime.aborted && sidebar && previous === defaults && !parked) robot.enable(true)
       if (!lifetime.aborted && sidebar && robot.visible && !parked) {
         parked = link
         unwatch = session.subscribe((state) => {

@@ -17,20 +17,13 @@ export const audioBanner = `<div id="wakeBanner" role="status" aria-live="polite
 export const audioDialog = `<style>${style}</style>
 <dialog id="audioPreferences" aria-labelledby="audioHeading">
  <div class="ap-title line"><h2 id="audioHeading">语音设置</h2><button id="apClose" aria-label="关闭语音设置">${icon('close')}</button></div>
- <p class="ap-lead">保存后下次开麦生效。打开设置会关闭当前收音。</p>
- <section class="ap-wake" id="apLocalVoiceSection">
-  <h3>本机朗读 · TTS <small>可选离线引擎</small></h3>
-  <label for="apLocalVoice">本机朗读引擎</label>
-  <select id="apLocalVoice"><option value="system">Windows 系统语音</option><option value="kokoro">Kokoro v1.1-zh · 本机 CPU（fp32）</option></select>
-  <p>本机朗读引擎不改变小智官方的声音。Kokoro 模型可点击下方按钮下载，归档约 365 MB，解包约 407 MiB，24 kHz，首次加载约 2 至 3 秒，CPU 合成速度取决于机器。</p>
-  <div class="ap-training-row">
-   <button type="button" id="apKokoroDownload">下载 Kokoro 模型</button>
-   <span id="apKokoroState" role="status">正在检查…</span>
-  </div>
-  <p>选择 Kokoro 但模型未安装时，会提示并回退字幕或浏览器本机语音。也可以切回 Windows 系统语音。模型只保存在本机，不上传文本。</p>
- </section>
- ${modelControls}
- <div class="ap-grid">
+ <p class="ap-lead">保存后下次开麦生效。</p>
+ <div class="device-modes" id="apNav" role="group" aria-label="语音设置">
+  <button type="button" aria-controls="apInputPage">收音与回声</button>
+  <button type="button" aria-controls="apWakePage">唤醒与声纹</button>
+  <button type="button" aria-controls="apModelPage">朗读与模型</button>
+ </div>
+ <div id="apInputPage"> <div class="ap-grid">
   <section>
    <h3>说话检测 <small>VAD</small></h3>
    <label for="apVad">检测模型</label>
@@ -66,24 +59,8 @@ export const audioDialog = `<style>${style}</style>
    <p id="apActual">测试收音可查看麦克风处理状态。</p>
   </section>
  </div>
- <section class="ap-wake" id="apVoiceSection">
-  <h3>声纹与防打扰 <small>只发送我的声音</small></h3>
-  <label for="apVoiceprint">说话人过滤
-   <select id="apVoiceprint"><option value="off">关闭</option><option value="owner">仅发送已录入说话人</option></select></label>
-  <div id="apVoiceBox" hidden>
-   <label for="apVoiceprintThreshold">匹配门槛 · 越高越严格 <output id="apVoiceprintThresholdOut"></output></label>
-   <input type="range" id="apVoiceprintThreshold" min="0.3" max="0.95" step="0.05">
-   <p>声纹在本机核对。未通过的语音不会送去识别、传给小智或触发任务。空闲时会在本机温和地提示重说，静音时只显示文字。匹配分数不代表音量，也不能证明身份。</p>
-   <p id="apVoiceNote" role="status" aria-live="polite">录入 3 段不同内容的话（每段 2 至 5 秒），或点「测试声纹」查看本次得分。</p>
-   <div class="ap-training-row">
-    <button type="button" id="apVoiceEnroll">录入我的声纹</button>
-    <button type="button" id="apVoiceTest">测试声纹</button>
-    <button type="button" id="apVoiceForget">删除声纹</button>
-    <span id="apVoiceState"></span>
-   </div>
-  </div>
- </section>
- <section class="ap-wake">
+</div>
+ <div id="apWakePage" hidden> <section class="ap-wake">
    <h3>唤醒与应答 <small>仅在开麦后运行</small></h3>
    <div class="ap-row">
     <label for="apWake">唤醒模型
@@ -91,7 +68,7 @@ export const audioDialog = `<style>${style}</style>
     <label id="apPhraseBox" for="apWord">唤醒词 · 3 至 8 个汉字
      <input id="apWord" type="text" maxlength="8" spellcheck="false" autocomplete="off" placeholder="你好小智"></label>
    </div>
-   <p id="apWakeNote">每次都由你点按钮开麦。打开设置会停止当前收音。</p>
+   <p id="apWakeNote">每次都由你点按钮开麦。</p>
    <label class="ap-check" id="apConnectBox"><input id="apConnectChime" type="checkbox">小智通话接通时响一声</label>
    <div class="ap-row" id="apChimeBox" hidden>
     <label class="ap-check" id="apOfficialBox"><input id="apOfficialWake" type="checkbox">官方唤醒 · 只发唤醒词文字</label>
@@ -110,6 +87,35 @@ export const audioDialog = `<style>${style}</style>
     <div class="ap-training-row"><button id="apLearn">录入我的短语</button><button id="apForget">删除模板</button><span id="apLearned"></span></div>
    </div>
  </section>
+ <section class="ap-wake" id="apVoiceSection">
+  <h3>声纹与防打扰 <small>只发送我的声音</small></h3>
+  <label for="apVoiceprint">说话人过滤
+   <select id="apVoiceprint"><option value="off">关闭</option><option value="owner">仅发送已录入说话人</option></select></label>
+  <div id="apVoiceBox" hidden>
+   <label for="apVoiceprintThreshold">匹配门槛 · 越高越严格 <output id="apVoiceprintThresholdOut"></output></label>
+   <input type="range" id="apVoiceprintThreshold" min="0.3" max="0.95" step="0.05">
+   <p>声纹在本机核对。未通过的语音不会送去识别、传给小智或触发任务。空闲时会在本机温和地提示重说，静音时只显示文字。匹配分数不代表音量，也不能证明身份。</p>
+   <p id="apVoiceNote" role="status" aria-live="polite">录入 3 段不同内容的话（每段 2 至 5 秒），或点「测试声纹」查看本次得分。</p>
+   <div class="ap-training-row">
+    <button type="button" id="apVoiceEnroll">录入我的声纹</button>
+    <button type="button" id="apVoiceTest">测试声纹</button>
+    <button type="button" id="apVoiceForget">删除声纹</button>
+    <span id="apVoiceState"></span>
+   </div>
+  </div>
+ </section></div>
+ <div id="apModelPage" hidden> <section class="ap-wake" id="apLocalVoiceSection">
+  <h3>本机朗读 · TTS <small>可选离线引擎</small></h3>
+  <label for="apLocalVoice">本机朗读引擎</label>
+  <select id="apLocalVoice"><option value="system">Windows 系统语音</option><option value="kokoro">Kokoro v1.1-zh · 本机 CPU（fp32）</option></select>
+  <p>本机朗读引擎不改变小智官方的声音。Kokoro 模型可点击下方按钮下载，归档约 365 MB，解包约 407 MiB，24 kHz，首次加载约 2 至 3 秒，CPU 合成速度取决于机器。</p>
+  <div class="ap-training-row">
+   <button type="button" id="apKokoroDownload">下载 Kokoro 模型</button>
+   <span id="apKokoroState" role="status">正在检查…</span>
+  </div>
+  <p>选择 Kokoro 但模型未安装时，会提示并回退字幕或浏览器本机语音。也可以切回 Windows 系统语音。模型只保存在本机，不上传文本。</p>
+ </section>
+ ${modelControls}</div>
  <details id="apCallEvents" class="ap-wake">
   <summary>小智通话记录 · 仅限本机</summary>
   <p>仅记录最近 12 次状态变化的时间和原因，不保存对话、录音或应用名称。</p>
@@ -627,7 +633,22 @@ export function attachAudioSettings(
     core.callHistory?.clear()
     showCalls()
   }
+  const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('#apNav button'))
+  function selectPage(selected: HTMLButtonElement) {
+    if (test) stop()
+    for (const tab of tabs) {
+      tab.setAttribute('aria-pressed', String(tab === selected))
+      root.querySelector<HTMLElement>('#' + tab.getAttribute('aria-controls'))!.hidden = tab !== selected
+    }
+    dialog.scrollTop = 0
+    if (selected.getAttribute('aria-controls') === 'apModelPage') {
+      models.refresh()
+      void refreshKokoro()
+    } else window.clearTimeout(kokoroTimer)
+  }
+  for (const tab of tabs) tab.onclick = () => selectPage(tab)
   el('voiceSettings').onclick = () => {
+    selectPage(tabs[0]!)
     history.open = false
     quiet()
     discard()
@@ -640,10 +661,8 @@ export function attachAudioSettings(
       display(core.defaults)
       note.textContent = message(error)
     }
-    models.refresh()
     dialog.showModal()
     dialog.scrollTop = 0
-    void refreshKokoro()
   }
   const close = () => {
     window.clearTimeout(kokoroTimer)

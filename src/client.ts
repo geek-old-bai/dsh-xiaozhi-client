@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
         )
         ctx.inject?.(['slots', 'layout'], (scope) => {
           layout = scope.layout
-          registerSidebar(scope, require('react'), ui.panelId, sidebar)
+          registerSidebar(scope, require('react'), ui.panelId, core, sidebar)
         })
       },
     }

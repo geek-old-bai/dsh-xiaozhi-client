@@ -15,7 +15,7 @@
   --hover: var(--dsw-alias-interactive-bg-hover-solid, color-mix(in srgb, var(--fg) 7%, var(--base)));
   --selected: var(--dsw-alias-interactive-bg-active, color-mix(in srgb, var(--accent) 12%, var(--paper)));
   --danger: var(--dsw-alias-state-error-primary, light-dark(#b73527, #ffa493));
-  --notice: var(--dsw-alias-state-warning-primary, light-dark(#844815, #ffca8a));
+  --notice: var(--dsw-alias-state-warn-primary, light-dark(#844815, #ffca8a));
   --alert: light-dark(#b0432f, #a54336);
   --danger-bg: color-mix(in srgb, var(--danger) 9%, var(--paper));
   --notice-bg: color-mix(in srgb, var(--notice) 10%, var(--paper));

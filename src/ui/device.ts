@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { reportControls } from './report-settings.ts'
 import { updatePane } from './updates.ts'
 import { icon } from './icons.ts'
 import { attachCall } from './call.ts'
@@ -17,6 +18,7 @@ export const deviceDialog = ` <dialog id="device" aria-labelledby="deviceTitle">
   <div class="device-modes" role="group" aria-label="小智设备设置">
     <button id="localTab" aria-pressed="true" aria-controls="localPane">本机测试</button>
     <button id="activationTab" aria-pressed="false" aria-controls="activationPane">设备激活</button>
+    <button id="reportsTab" aria-pressed="false" aria-controls="reportsPane">任务回执</button>
     <button id="officialTab" aria-pressed="false" aria-controls="officialPane">官方 OTA</button>
     <button id="updatesTab" aria-pressed="false" aria-controls="updatesPane">版本更新</button>
   </div>
@@ -42,6 +44,7 @@ export const deviceDialog = ` <dialog id="device" aria-labelledby="deviceTitle">
   </section>
   ${activationTemplate}
   ${officialTemplate}
+  <section id="reportsPane" aria-labelledby="reportsTab" hidden>${reportControls}</section>
   ${updatePane}
  </dialog>
 `
@@ -68,11 +71,7 @@ export function attachDevice(root: ShadowRoot, core: XiaozhiService, signal: Abo
     link.textContent = connected ? '断开' : '连接'
     link.disabled = !['ready', 'offline', 'error'].includes(status.phase)
     el('#dot').dataset.online = String(connected)
-    el('#network').textContent = connected
-      ? '小智已连接'
-      : status.phase === 'error'
-        ? '连接中断'
-        : '小智设备'
+    el('#network').textContent = connected ? '小智已连接' : status.phase === 'error' ? '连接中断' : '小智设备'
     el('#sendVoice').hidden = !connected
     if (configured) {
       const a = status.format
@@ -133,7 +132,11 @@ export function attachDevice(root: ShadowRoot, core: XiaozhiService, signal: Abo
   attachOfficial(root, signal, endCall, core)
   el('#connection').onclick = () => {
     dialog.showModal()
-    el('#activationTab').click()
+    el(
+      root.querySelector<HTMLElement>('.desk')?.dataset.server === 'selfHosted'
+        ? '#reportsTab'
+        : '#activationTab',
+    ).click()
   }
   el('#close').onclick = () => dialog.close()
   link.onclick = async () => {

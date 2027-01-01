@@ -120,15 +120,6 @@ i {
 #dot[data-online='true'] {
   background: var(--primary);
 }
-#stop {
-  color: var(--danger);
-  background: var(--soft);
-  border-color: var(--line);
-  padding-inline: 15px;
-}
-#stop:hover {
-  background: var(--danger-bg);
-}
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(276px, 26cqw, 352px);
@@ -950,12 +941,6 @@ dialog #close {
   #connection svg,
   .top {
     display: none;
-  }
-  #connection,
-  #stop {
-    padding-inline: 9px;
-    font-size: 12px;
-    gap: 5px;
   }
   aside {
     min-height: 155px;

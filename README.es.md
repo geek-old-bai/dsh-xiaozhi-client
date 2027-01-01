@@ -311,9 +311,9 @@ export function apply(ctx: {
 <details>
 <summary><b>¿Por qué puedo consultar el dispositivo pero no las tareas de DSH?</b></summary>
 
-El texto queda como borrador local, sin envío ni síntesis. Durante la llamada, los resúmenes se comparten solo en respuesta a consultas MCP. Los resultados no leídos incluyen tareas en segundo plano. Colgar o desactivar en 小智设备 → 官方 OTA borra la cola. El servicio puede guardar las respuestas.
+El texto queda como borrador local, sin envío ni síntesis. Durante la llamada, los resúmenes se comparten solo en respuesta a consultas MCP. Los resultados no leídos incluyen tareas en segundo plano. Colgar o desactivar en Dispositivo → Informes de tareas borra la cola. El servicio puede guardar las respuestas.
 
-Durante la llamada, la voz local lee los resultados de DSH en las pausas, incluidas las tareas en segundo plano. Funciona con la interfaz en chino o inglés. Puedes interrumpirla o desactivarla en Dispositivo → OTA oficial. Los resultados siguen sin leer en MCP.
+Durante la llamada, la voz local lee los resultados de DSH en las pausas, incluidas las tareas en segundo plano. Funciona con la interfaz en chino o inglés. Puedes interrumpirla o desactivarla en Dispositivo → Informes de tareas. Los resultados siguen sin leer en MCP.
 
 </details>
 

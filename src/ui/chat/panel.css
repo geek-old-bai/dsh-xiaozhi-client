@@ -1,16 +1,4 @@
 /* SPDX-License-Identifier: MIT | geek-old-bai | https://github.com/geek-old-bai/dsh-xiaozhi-client */
-#chatToggle {
-  border-color: var(--line);
-  background: var(--hover);
-  color: var(--accent);
-  gap: 5px;
-}
-[data-chat] aside {
-  display: none;
-}
-[data-chat] .layout {
-  grid-template-columns: minmax(0, 1fr) clamp(330px, 33cqw, 426px);
-}
 #chatPanel {
   display: flex;
   min-height: 0;
@@ -103,57 +91,6 @@
   background: var(--dsw-specific-bubble, var(--selected));
   border-radius: 17px 6px 17px 17px;
 }
-.chatItem[data-role='activity'] p {
-  background: var(--soft);
-  color: var(--accent);
-}
-.chatItem[data-role='notice'] {
-  align-self: center;
-}
-.chatItem[data-role='notice'] p {
-  font-size: 12px;
-  color: var(--sub);
-  line-height: 1.6;
-  padding: 2px 7px;
-  background: transparent;
-  text-align: center;
-}
-#chatPanel .chatItem button {
-  font-size: 12px;
-  color: var(--sub);
-  padding: 0 4px;
-  min-height: 27px;
-  margin-top: 3px;
-}
-#chatWelcome {
-  text-align: center;
-  max-width: 284px;
-  margin: clamp(5px, 5cqh, 50px) auto 6px;
-}
-.chatSketch {
-  position: relative;
-  display: grid;
-  place-items: center;
-  margin: 0 auto 11px;
-  background: var(--hover);
-  color: var(--accent);
-  border-radius: 48% 52% 45% 55%;
-  height: 62px;
-  width: 64px;
-  transform: rotate(-8deg);
-}
-.chatSketch svg + svg {
-  position: absolute;
-  top: -3px;
-  right: 0;
-  fill: var(--sub);
-  color: var(--notice);
-}
-#chatWelcome h3 {
-  font-weight: 720;
-  font-size: 19px;
-  margin: 0 0 5px;
-}
 #chatWelcome p,
 #chatHint,
 #chatPrivacy,
@@ -196,8 +133,6 @@
 #chatPanel .chatTools button:hover {
   background: var(--selected);
 }
-#chatPanel #chatEnd,
-#chatPanel #chatBreak,
 #chatPanel #chatConfirmClear {
   background: var(--danger-bg);
   color: var(--notice);
@@ -267,114 +202,10 @@
 #chatHint:empty {
   display: none;
 }
-.chatItem[data-role='answer'][data-live='true'] p::after {
-  content: '';
-  display: inline-block;
-  margin-left: 3px;
-  width: 3px;
-  height: 1em;
-  vertical-align: -0.1em;
-  background: var(--primary);
-}
-.chatItem[data-role='progress'] {
-  align-self: flex-start;
-  max-width: 100%;
-}
-.chatItem[data-role='progress'] p {
-  font-size: 13px;
-  padding: 4px 9px;
-  background: var(--soft);
-  color: var(--sub);
-  border-radius: 12px;
-}
-.chatItem[data-role='progress'] p::before {
-  content: '✓';
-  margin-right: 6px;
-}
-.chatItem[data-role='progress'][data-live='true'] p::before {
-  content: '●';
-  color: var(--notice);
-}
-.chatItem[data-role='question'] p {
-  background: var(--notice-bg);
-  color: var(--danger);
-}
 #chatClearNote {
   padding: 7px 9px;
   margin-bottom: 8px;
   background: var(--notice-bg);
   border-radius: 13px;
   color: var(--notice);
-}
-@container (max-width:875px) {
-  [data-chat] .layout {
-    display: flex;
-    flex-direction: column;
-  }
-  #chatPanel {
-    order: -1;
-    flex: none;
-    height: clamp(460px, 64cqh, 680px);
-    border-radius: 20px;
-  }
-  .chatChannels {
-    margin-top: 7px;
-  }
-  #chatWelcome {
-    margin-top: 5px;
-    max-width: 420px;
-  }
-  .chatSketch {
-    display: none;
-  }
-  #chatExamples {
-    flex-flow: row wrap;
-    justify-content: center;
-  }
-  #chatFoot {
-    padding: 7px 12px 10px;
-  }
-}
-@container (max-width:680px) {
-  .tools {
-    gap: 4px;
-  }
-  .head {
-    gap: 5px;
-  }
-  .tools button {
-    padding-inline: 9px;
-  }
-}
-@container (max-width:525px) {
-  #connection svg {
-    display: none;
-  }
-  .tools button {
-    font-size: 12px;
-  }
-  #chatPanel {
-    height: clamp(510px, 77cqh, 640px);
-  }
-}
-@container (max-width:416px) {
-  #stop svg,
-  #connection i {
-    display: none;
-  }
-  #stop,
-  #connection {
-    padding-inline: 5px;
-  }
-  .tools .round {
-    width: 30px;
-  }
-}
-@container (max-width:345px) {
-  .head {
-    justify-content: center;
-  }
-  .tools {
-    gap: 3px;
-  }
 }

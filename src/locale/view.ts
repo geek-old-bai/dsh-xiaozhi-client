@@ -50,7 +50,7 @@ function translate(source: string, extra: Dictionary): string {
 // Only bind plugin-owned controls. Do not scan transcripts, drafts, tool results, codes or custom HTML.
 function bind(root: ShadowRoot, extra: Dictionary = {}) {
   const region =
-    '.head,#chatWelcome,#chatExamples,#chatFoot,#device,#audioPreferences,#taskProgress,#wakeBanner,#chatInput,#chatList .chatItem>small'
+    '.xzPreferences,#xzServer,.head,#chatWelcome,#chatExamples,#chatFoot,#device,#audioPreferences,#taskProgress,#wakeBanner,#chatInput,#chatList .chatItem>small'
   const skip =
     'style,script,svg,code,[data-i18n-skip],#chatQuestion,#chatDraft,#chatWorkspace,#chatList .chatItem>p,#codeDigits,#officialFields,#apCallLog,#apCompanionModel,#routeSummary,#copyStatus,#taskIssue'
   const containers = '.desk,#chatPanel,#chatScroll,#chatList'

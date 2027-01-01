@@ -3,6 +3,18 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 export const labels = {
+  '每次都由你点按钮开麦。': ["Start the microphone manually each time.","毎回手動でマイクをオンにします。","Activa el micrófono manualmente cada vez.","Activez le micro manuellement à chaque fois.","Mikrofon jedes Mal manuell aktivieren.","Включайте микрофон вручную каждый раз.","Ligue o microfone manualmente a cada vez.","매번 직접 마이크를 켜세요."],
+  '任务回执': ["Task reports","タスクの報告","Informes de tareas","Rapports de tâches","Aufgabenberichte","Отчёты о задачах","Relatórios de tarefas","작업 보고"],
+  '打开小智客户端': ["Open Xiaozhi","小智を開く","Abrir Xiaozhi","Ouvrir Xiaozhi","Xiaozhi öffnen","Открыть Xiaozhi","Abrir Xiaozhi","샤오즈 열기"],
+  '官方通话由本机朗读。自建服务会收到脱敏摘要并写入对话历史。': ["On official calls, reports are read locally. Self-hosted servers receive redacted summaries and store them in chat history.","公式通話では端末で読み上げます。自前サーバーにはマスキング済みの要約が送信され、履歴に残ります。","En llamadas oficiales se leen localmente. El servidor propio recibe resúmenes depurados y los guarda en el historial.","En appel officiel, la lecture est locale. Le serveur autonome reçoit les résumés expurgés et les enregistre dans l’historique.","Bei offiziellen Anrufen erfolgt die Wiedergabe lokal. Eigene Server erhalten bereinigte Zusammenfassungen und speichern sie im Chatverlauf.","В официальном режиме отчёты озвучиваются локально. Свой сервер получает обезличенные сводки и сохраняет их в истории чата.","Nas chamadas oficiais, a leitura é local. O servidor próprio recebe resumos filtrados e os salva no histórico.","공식 통화에서는 기기에서 읽습니다. 자체 서버는 민감 정보를 가린 요약을 받아 대화 기록에 저장합니다."],
+  '收音与回声': ["Mic & echo","マイクとエコー","Micrófono y eco","Micro et écho","Mikrofon & Echo","Микрофон и эхо","Microfone e eco","마이크 및 에코"],
+  '唤醒与声纹': ["Wake & voiceprint","起動と声紋","Activación y huella vocal","Réveil et empreinte vocale","Aktivierung & Stimmprofil","Активация и голос","Ativação e voz","호출 및 성문"],
+  '朗读与模型': ["Speech & models","読み上げとモデル","Voz y modelos","Voix et modèles","Sprachausgabe & Modelle","Озвучка и модели","Voz e modelos","읽기 및 모델"],
+  '保存后下次开麦生效。': ["Changes apply next time the microphone starts.","次回マイク使用時に反映されます。","Se aplicará al volver a activar el micrófono.","Les réglages s’appliquent à la prochaine activation du micro.","Gilt ab der nächsten Mikrofonaktivierung.","Изменения вступят в силу при следующем включении микрофона.","As alterações serão aplicadas ao ligar o microfone novamente.","다음에 마이크를 켤 때 적용됩니다."],
+  '断开通话后可修改语音设置': ["End the call to change voice settings","通話終了後に音声設定を変更できます","Finaliza la llamada para cambiar los ajustes de voz","Terminez l’appel pour modifier les réglages vocaux","Spracheinstellungen nach dem Anruf ändern","Настройки голоса доступны после звонка","Encerre a chamada para mudar os ajustes de voz","통화 종료 후 음성 설정을 변경할 수 있습니다"],
+  '语音发往小智官方，草稿仅留在本机。': ["Voice goes to Xiaozhi. Drafts stay on this device.","音声は公式サービスに送信され、下書きは端末内に残ります。","El audio se envía a Xiaozhi. Los borradores quedan aquí.","L’audio est envoyé à Xiaozhi. Les brouillons restent ici.","Audio geht an Xiaozhi. Entwürfe bleiben lokal.","Аудио отправляется Xiaozhi. Черновики остаются на устройстве.","O áudio vai para Xiaozhi. Os rascunhos ficam no dispositivo.","음성은 샤오즈로 전송되며 초안은 기기에만 남습니다."],
+  '回执仅在小智查询时发送。': ["Reports are shared only when Xiaozhi requests them.","報告は小智の問い合わせ時のみ送信されます。","Solo se envían informes si Xiaozhi los solicita.","Les rapports sont envoyés uniquement à la demande de Xiaozhi.","Berichte nur auf Anfrage von Xiaozhi.","Отчёты отправляются только по запросу Xiaozhi.","Relatórios só são enviados a pedido de Xiaozhi.","샤오즈가 요청할 때만 보고가 전송됩니다."],
+  '本机草稿': ["Local draft","端末の下書き","Borrador local","Brouillon local","Lokaler Entwurf","Локальный черновик","Rascunho local","로컬 초안"],
   '切换服务': ["Switch server","サーバーを切り替え","Cambiar servidor","Changer de serveur","Server wechseln","Выбрать сервер","Alternar servidor","서버 전환"],
   '自建服务': ["Self-hosted","自前サーバー","Servidor propio","Auto-hébergé","Eigener Server","Свой сервер","Servidor próprio","자체 서버"],
   'OTA 地址': ["OTA URL","OTA アドレス","URL de OTA","URL OTA","OTA-Adresse","Адрес OTA","URL da OTA","OTA 주소"],
@@ -646,26 +658,6 @@ export const labels = {
     'Um ID de dispositivo simulado será enviado à Xiaozhi. Não compartilhe o código.',
     '가상 기기 ID가 샤오즈에 전송됩니다. 코드를 공유하지 마세요.',
   ],
-  '小智官方暂不支持直接发送文字。草稿仅保留在本机，请使用语音对话。': [
-    'Direct text chat is unavailable on this device. Your draft stays local. Use a voice call.',
-    '公式の文字送信は未対応です。下書きは端末内に残ります。音声通話をご利用ください。',
-    'No se admite el chat de texto. El borrador queda aquí. Usa una llamada.',
-    'Le texte reste en brouillon local. Utilisez un appel vocal pour parler à Xiaozhi.',
-    'Direkter Textversand ist nicht verfügbar. Der Entwurf bleibt lokal. Bitte anrufen.',
-    'Отправка текста недоступна. Черновик остаётся здесь. Используйте голосовой вызов.',
-    'O envio de texto está indisponível. O rascunho fica aqui. Use uma chamada.',
-    '직접 문자 전송은 지원되지 않습니다. 초안은 기기에 남습니다. 음성 통화를 이용하세요.',
-  ],
-  '回执仅在小智调用工具查询时发送，可在「小智设备 → 官方 OTA」关闭。': [
-    'Receipts are shared only on tool queries. Disable in Device → Official OTA.',
-    '照会時だけ結果を共有します。デバイス → 公式 OTA で無効にできます。',
-    'Solo se comparte al consultar. Desactívalo en Dispositivo → OTA oficial.',
-    'Partage sur demande uniquement. Désactivez dans Appareil → OTA officiel.',
-    'Nur auf Tool-Anfrage. Abschalten unter Gerät → Offizielle OTA.',
-    'Только по запросу инструмента. Отключить в разделе Устройство → Сервис OTA.',
-    'Apenas sob consulta. Desative em Dispositivo → OTA oficial.',
-    '도구 조회 시에만 공유됩니다. 기기 → 공식 OTA에서 끌 수 있습니다.',
-  ],
   '允许小智查询 DSH 任务回执': [
     'Allow Xiaozhi to query DSH task results',
     'DSH タスクの結果の照会を許可',
@@ -1190,16 +1182,6 @@ export const labels = {
     'Fechar ajustes de voz',
     '음성 설정 닫기',
   ],
-  '保存后下次开麦生效。打开设置会关闭当前收音。': [
-    'Opening settings stops the mic. Changes apply next time you start it.',
-    '設定を開くと録音が止まります。変更は次回から適用されます。',
-    'Abrir los ajustes detiene el micrófono. Los cambios se aplican al volver a activarlo.',
-    'Les réglages coupent le micro. Les changements prennent effet à la prochaine activation.',
-    'Die Einstellungen schalten das Mikrofon aus. Änderungen gelten beim nächsten Start.',
-    'При открытии настроек микрофон выключается. Изменения вступят в силу при следующем включении.',
-    'Abrir os ajustes desliga o microfone. As alterações valem na próxima ativação.',
-    '설정을 열면 마이크가 꺼집니다. 다음에 켤 때 변경 사항이 적용됩니다.',
-  ],
   可选离线引擎: [
     'Optional offline engine',
     'オフラインエンジン（任意）',
@@ -1572,9 +1554,6 @@ export const detail = {
   匹配门槛: ['Match threshold'],
   录入我的短语: ['Record phrase'],
   删除模板: ['Delete template'],
-  '每次都由你点按钮开麦。打开设置会停止当前收音。': [
-    'Press the button to start the microphone. Opening settings stops recording.',
-  ],
   '已复制到系统剪贴板，请只粘贴到小智控制台。': ['Copied. Paste only in the Xiaozhi console.'],
   '浏览器未允许复制，请在控制台手动输入上方六位数字。': [
     'Copying was blocked. Enter the six digits manually in the console.',

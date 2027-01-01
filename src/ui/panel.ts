@@ -43,7 +43,6 @@ const template = `<style>${base}${chat}${theme}${standalone}
     <button id="chatClear" title="清空当前列表" aria-label="清空当前列表">${icon('broom', 17)}</button>
     <button id="connection" title="设备激活与连接自检" aria-label="小智设备" aria-haspopup="dialog">${icon('device', 17)}<i id="dot"></i><span id="network">小智设备</span></button>
     ${audioEntry}
-    <button id="stop" aria-label="停止语音" title="停止语音 (Esc)">${icon('micOff', 16)}停止</button>
   </div>
 </header>
 ${audioBanner}
@@ -78,9 +77,7 @@ export function defaultPanel(
     }
     privacy.textContent =
       locale.text(original ?? '') +
-      (core.taskReports.mode() === 'client'
-        ? ' ' + locale.text('回执仅在小智调用工具查询时发送，可在「小智设备 → 官方 OTA」关闭。')
-        : '')
+      (core.taskReports.mode() === 'client' ? ' ' + locale.text('回执仅在小智查询时发送。') : '')
   }
   sync()
   signal.addEventListener('abort', locale.subscribe(sync), { once: true })
@@ -92,20 +89,7 @@ export function defaultPanel(
   button('voiceSettings').hidden = hidden.has('settings')
   const endLocal = attachDevice(root, core, signal)
   bindUpdates(root, panel, core)
-  const stop = () => {
-    endLocal()
-    panel.hangup()
-  }
-  attachAudioSettings(root, core, signal, stop)
-  button('stop').onclick = stop
-  root.addEventListener(
-    'keydown',
-    (event) => {
-      if (event instanceof KeyboardEvent && event.key === 'Escape' && !root.querySelector('dialog[open]'))
-        stop()
-    },
-    { signal },
-  )
+  attachAudioSettings(root, core, signal, endLocal)
   const controls = {
     start: button('chatVoice'),
     hangup: button('chatEnd'),
@@ -138,7 +122,43 @@ export function defaultPanel(
     clear.hidden = true
     panel.clearHistory()
   }
-  form.hidden = hidden.has('text')
+  const toggle = button('draftToggle')
+  let draftOpen = false
+  function showComposer(selfHosted: boolean) {
+    el('#draftBar').hidden = selfHosted || hidden.has('text')
+    form.hidden = hidden.has('text') || (!selfHosted && !draftOpen)
+    toggle.setAttribute('aria-expanded', String(draftOpen))
+    send.hidden = !selfHosted
+  }
+  toggle.onclick = () => {
+    draftOpen = !draftOpen
+    showComposer(false)
+    if (draftOpen) input.focus()
+  }
+  root.addEventListener(
+    'keydown',
+    (e) => {
+      if (
+        !(e instanceof KeyboardEvent) ||
+        e.key !== 'Escape' ||
+        e.isComposing ||
+        e.defaultPrevented ||
+        root.querySelector('dialog[open]')
+      )
+        return
+      if (!clear.hidden) {
+        clear.hidden = true
+        button('chatClear').focus()
+      } else if (draftOpen && !toggle.parentElement!.hidden) {
+        toggle.click()
+        toggle.focus()
+      } else if (!controls.interrupt.hidden) panel.interrupt()
+      else return
+      e.preventDefault()
+      e.stopPropagation()
+    },
+    { signal },
+  )
   messages.hidden = hidden.has('transcript')
   let submitting = false
   function count() {
@@ -184,25 +204,36 @@ export function defaultPanel(
   panel.subscribe((s) => {
     const idle = s.phase === 'idle',
       busy = s.binding === 'checking'
+    const hosted = s.server.kind === 'selfHosted'
+    const voice = button('voiceSettings')
+    voice.disabled = !idle || busy
+    voice.title = voice.disabled ? '断开通话后可修改语音设置' : '语音设置'
+    voice.setAttribute('aria-label', voice.title)
+    desk.dataset.server = s.server.kind
+    showComposer(hosted)
+    examples.hidden = !hosted || !idle || form.hidden || !!(s.history.length || s.userText || s.assistantText)
+    el('#chatIntro').hidden = !idle
     if (latest?.server !== s.server) {
       sync()
-      input.placeholder = locale.text(
-        s.server.kind === 'selfHosted' ? '输入文字，按回车发送' : '本机草稿，暂不能发送…',
-      )
+      input.placeholder = hosted ? '输入文字，按回车发送' : '本机草稿，暂不能发送…'
       input.setAttribute('aria-label', input.placeholder)
     }
     desk.dataset.cloud = idle ? 'off' : s.phase
+    el('#chatTask').hidden = idle || !s.taskRunning
     el('#chatReceipts').hidden = !s.unreadReports
     el('#chatReceipts b').textContent = String(s.unreadReports ?? 0)
-    el('#chatStatus').textContent = s.localReading
+    const status = s.localReading
       ? '本机正在朗读 DSH 回执'
       : s.typed && s.phase === 'ready'
         ? '文字会话'
         : s.armed && s.phase === 'ready'
           ? '待唤醒'
           : phases[s.phase]
+    el('#chatStatus').textContent = status
+    el('#chatGreeting').textContent = idle ? '你好，我是小智' : status
     el('#chatHint').textContent =
-      s.message || (s.armed && s.phase === 'ready' ? '请说“' + s.word + '”，或点按唤醒。' : '')
+      s.message ||
+      (s.armed && s.phase === 'ready' && el('#wakeBanner').hidden ? '请说“' + s.word + '”，或点按唤醒。' : '')
     el('#chatHint').hidden = !el('#chatHint').textContent
     button('chatActivate').hidden = hidden.has('binding') || !s.message.includes('设备绑定')
     controls.start.hidden = !idle && !(s.typed && s.phase === 'ready')
@@ -213,7 +244,8 @@ export function defaultPanel(
     input.disabled = busy || !(idle || s.phase === 'ready')
     count()
     if (
-      latest?.history === s.history &&
+      latest?.server === s.server &&
+      latest.history === s.history &&
       latest.userText === s.userText &&
       latest.assistantText === s.assistantText
     )
@@ -236,7 +268,8 @@ export function defaultPanel(
     while (messages.childElementCount > index) messages.lastElementChild!.remove()
     el('#chatPanel').dataset.empty = String(index === 0 || messages.hidden)
     el('#chatWelcome').hidden = !!index && !messages.hidden
-    examples.hidden = !!index || form.hidden
+    button('chatClear').hidden = !index || messages.hidden
+    if (!index) clear.hidden = true
     if (follow) scroll.scrollTop = scroll.scrollHeight
   })
   const slots = { header: '.chatChannels', controls: '.chatTools', footer: '#chatPrivacy' }
@@ -249,7 +282,7 @@ export function defaultPanel(
     const dispose = render(slot, panel)
     if (dispose) signal.addEventListener('abort', dispose, { once: true })
   }
-  if (options.title) el('#chatXiao').dataset.i18nSkip = 'true'
+  if (options.title && !options.slots?.header) el('#chatXiao').dataset.i18nSkip = 'true'
   for (const key of ['start', 'wake', 'hangup', 'interrupt'] as const)
     if (options.labels?.[key]) controls[key].dataset.i18nSkip = 'true'
   if (options.labels?.getCode) button('getCode').dataset.i18nSkip = 'true'

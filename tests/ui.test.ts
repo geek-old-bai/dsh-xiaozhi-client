@@ -74,6 +74,16 @@ test('official chat shell has one composer, with no project actions by default',
   assert.equal(extension.match(/id="chatForm"/g)?.length, 1)
 })
 
+test('默认对话面板分开草稿、任务状态和通话控制，不重复提供发送入口', () => {
+  const html = chatBody()
+  assert.match(html, /id="draftToggle" aria-expanded="false" aria-controls="chatForm"/)
+  assert.match(html, /id="chatTask" role="status" hidden/)
+  assert.match(html, /id="chatReceipts" role="status" hidden/)
+  assert.equal(html.match(/type="submit"/g)?.length, 1)
+  assert.match(html, /id="chatEnd" hidden/)
+  assert.match(html, /id="chatBreak" hidden/)
+})
+
 test('unsupported typing cannot dial, open a microphone or submit during a call', async (t) => {
   const { panel, life, ops } = fixture()
   Object.defineProperty(globalThis, 'document', { value: { hidden: false }, configurable: true })
