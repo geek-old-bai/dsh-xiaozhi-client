@@ -3,6 +3,31 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 export const labels = {
+  '空闲时用本机声音朗读 DSH 回执（含后台任务）': [
+    'Read DSH results locally while idle, including background tasks',
+    '待機中に端末で DSH の結果を読み上げる（バックグラウンドを含む）',
+    'Leer en local los resultados de DSH al estar libre, incluidos los de segundo plano',
+    'Lire localement les résultats DSH pendant les pauses, y compris ceux en arrière-plan',
+    'DSH-Ergebnisse in Pausen lokal vorlesen, auch für Hintergrundaufgaben',
+    'Читать результаты DSH локально в паузах, включая фоновые задачи',
+    'Ler resultados do DSH localmente nas pausas, incluindo tarefas em segundo plano',
+    '대기 중 기기에서 DSH 결과 읽기 (백그라운드 작업 포함)',
+  ],
+  '本机正在朗读 DSH 回执': [
+    'Reading DSH results locally', '端末で DSH の結果を読み上げ中', 'Leyendo resultados de DSH en local',
+    'Lecture locale des résultats DSH', 'Lokale Ausgabe der DSH-Ergebnisse',
+    'Локальное чтение результатов DSH', 'Lendo resultados do DSH localmente', '기기에서 DSH 결과 읽는 중',
+  ],
+  '本机朗读不可用，回执仍可向小智查询。': [
+    'Local speech unavailable. You can still ask Xiaozhi for results.',
+    '端末で読み上げできません。結果は小智に聞けます。',
+    'Voz local no disponible. Puedes pedir los resultados a Xiaozhi.',
+    'Voix locale indisponible. Demandez les résultats à Xiaozhi.',
+    'Lokale Stimme nicht verfügbar. Ergebnisse bei Xiaozhi abfragen.',
+    'Локальная озвучка недоступна. Узнайте результаты у Xiaozhi.',
+    'Voz local indisponível. Consulte os resultados com Xiaozhi.',
+    '로컬 음성을 사용할 수 없습니다. 샤오즈에게 결과를 물어보세요.',
+  ],
   '复制 Git 安装地址': [
     'Copy Git install URL',
     'Git インストール URL をコピー',

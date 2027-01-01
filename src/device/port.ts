@@ -19,6 +19,7 @@ import { WakeReply } from './wake-reply.ts'
 import { focus, followFocus, taskReports } from '../reports/client.ts'
 type ReportHooks = {
   unread?(count: number): void
+  serial?(serial: number): void
   ready?(): boolean
   playback?(): Playback | undefined
   state?(phase: 'waiting' | 'speaking' | 'ready'): void
@@ -132,6 +133,25 @@ export class DevicePort {
     const message = this.#reportNotice
     this.#reportNotice = ''
     return message
+  }
+  get waking() {
+    return !!this.#wake
+  }
+  async localReport(after: number) {
+    if (this.closed || !this.#reports) return
+    const reply = await this.#post({ op: 'localReport', after }, 3500)
+    if (
+      this.closed ||
+      !this.#reports ||
+      !reply.ok ||
+      typeof reply.serial !== 'number' ||
+      !Number.isSafeInteger(reply.serial) ||
+      reply.serial <= after
+    )
+      return
+    const text = reply.text
+    if (text !== undefined && (typeof text !== 'string' || !text.trim() || text.length > 256)) return
+    return { serial: reply.serial, text }
   }
   // Compatibility with extensions that used to stop proactive readouts.
   cancelTaskReport() {
@@ -276,6 +296,9 @@ export class DevicePort {
         if (!Array.isArray(result.events) || result.events.length > 40)
           throw new VoiceRequestError(DEVICE_PATH, 'response')
         if (this.#reports) {
+          const serial = result.reportSerial
+          if (typeof serial === 'number' && Number.isSafeInteger(serial) && serial > 0)
+            this.#hooks?.serial?.(serial)
           const count = result.unreadReports
           this.#setUnread(
             typeof count === 'number' && Number.isSafeInteger(count) && count >= 0

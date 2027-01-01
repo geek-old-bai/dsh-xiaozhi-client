@@ -329,6 +329,8 @@ Queued reports use the active language when read. The filtered excerpt stays in 
 
 Typing creates a local draft. The public device protocol only documents listen/detect for wake events. The client never sends drafts or synthesizes them. Filtered DSH receipts stay in memory for the call. Xiaozhi can call dsh_task_report with scope current for the selected conversation or unread to fetch one pending result, including background tasks. Hanging up or disabling the option in Device → Official OTA clears results. The service may retain tool responses.
 
+During calls, local speech reads filtered DSH results by default, including background tasks. It waits for Xiaozhi to finish and stops when you interrupt. Playback uses the system voice or Kokoro with a Chinese or English UI. Disable it separately under Device → Official OTA. Local playback leaves MCP results unread.
+
 </details>
 
 <details>

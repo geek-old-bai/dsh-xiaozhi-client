@@ -161,8 +161,9 @@ export function defaultPanel(
     desk.dataset.cloud = idle ? 'off' : s.phase
     el('#chatReceipts').hidden = !s.unreadReports
     el('#chatReceipts b').textContent = String(s.unreadReports ?? 0)
-    el('#chatStatus').textContent =
-      s.typed && s.phase === 'ready'
+    el('#chatStatus').textContent = s.localReading
+      ? '本机正在朗读 DSH 回执'
+      : s.typed && s.phase === 'ready'
         ? '文字会话'
         : s.armed && s.phase === 'ready'
           ? '待唤醒'
@@ -175,7 +176,7 @@ export function defaultPanel(
     controls.start.disabled = busy
     controls.hangup.hidden = idle
     controls.wake.hidden = s.typed || s.phase !== 'ready' || !s.armed
-    controls.interrupt.hidden = s.phase !== 'waiting' && s.phase !== 'speaking'
+    controls.interrupt.hidden = !s.localReading && s.phase !== 'waiting' && s.phase !== 'speaking'
     input.disabled = busy || !(idle || s.phase === 'ready')
     count()
     if (

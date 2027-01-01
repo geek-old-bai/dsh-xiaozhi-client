@@ -66,6 +66,7 @@ class VoiceLink {
   connecting = true
   #pending: VoiceFrame[] = []
   #lastUnread = 0
+  #lastSerial = 0
   #wake?: () => void
   #idle?: ReturnType<typeof setTimeout>
   #sent = 0
@@ -107,7 +108,12 @@ class VoiceLink {
   }
   async next(signal: AbortSignal) {
     if (this.#wake || this.closed || this.connecting) return { ok: false }
-    if (!this.#pending.length && this.#lastUnread === (this.reports?.unread ?? 0) && !signal.aborted)
+    if (
+      !this.#pending.length &&
+      this.#lastUnread === (this.reports?.unread ?? 0) &&
+      this.#lastSerial === (this.reports?.serial ?? 0) &&
+      !signal.aborted
+    )
       await new Promise<void>((resolve) => {
         const wake = () => {
           clearTimeout(timer)
@@ -121,10 +127,12 @@ class VoiceLink {
       })
     if (this.closed || signal.aborted) return { ok: false, fault: this.fault }
     this.#lastUnread = this.reports?.unread ?? 0
+    this.#lastSerial = this.reports?.serial ?? 0
     return {
       ok: true,
       events: this.#pending.splice(0, 40),
       unreadReports: this.#lastUnread,
+      ...(this.#lastSerial ? { reportSerial: this.#lastSerial } : {}),
     }
   }
   apply(op: string, turn: number, payload: unknown) {
@@ -305,6 +313,16 @@ export function createDeviceHandler(
       ) {
         link.reports.focus(msg.session, msg.running, msg.locale)
         return { ok: true }
+      }
+      if (
+        op === 'localReport' &&
+        exact('after') &&
+        link.reports &&
+        typeof msg.after === 'number' &&
+        Number.isSafeInteger(msg.after) &&
+        msg.after >= 0
+      ) {
+        return { ok: true, ...link.reports.localReport(msg.after) }
       }
       if (op === 'reportsOff' && exact()) {
         link.reports?.close()

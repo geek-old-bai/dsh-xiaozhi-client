@@ -48,6 +48,18 @@ export const taskReports: TaskReportsUI = {
       return 'client'
     }
   },
+  localReadout(value) {
+    try {
+      const setting = key + '.local-readout'
+      if (value !== undefined) {
+        localStorage.setItem(setting, value ? 'on' : 'off')
+        changed()
+      }
+      return localStorage.getItem(setting) !== 'off'
+    } catch {
+      return false
+    }
+  },
   enabled(enabled) {
     try {
       localStorage.setItem(key, enabled ? 'on' : 'off')

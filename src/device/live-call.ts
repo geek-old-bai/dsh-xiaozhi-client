@@ -4,6 +4,7 @@
 
 import { recordCall, type CallReason } from '../call-history.ts'
 import type { CallWindow, ComputerActivity } from '../call-window.ts'
+import { LocalReadout } from '../reports/readout.ts'
 import { followFocus, running } from '../reports/client.ts'
 import { DevicePort, unsupportedText } from './port.ts'
 import { Downlink, Uplink } from '../audio/codec.ts'
@@ -15,6 +16,7 @@ import { AudioSetupError } from '../audio/settings.ts'
 export type CallPhase = 'connecting' | 'permission' | 'ready' | 'hearing' | 'waiting' | 'speaking'
 export type CallEvents = {
   taskChanged?(active: boolean): void
+  localReading?(active: boolean): void
   unreadReports?(count: number): void
   reportNotice?(text: string): void
   live(): boolean
@@ -76,6 +78,7 @@ export class OfficialCall {
       Math.max(0, this.#idleUntil - Date.now()),
     )
   }
+  #reports: LocalReadout
   #localReading = false
   #readingId = 0
   get playback() {
@@ -102,6 +105,32 @@ export class OfficialCall {
     this.#surface = surface
     this.#events = events
     this.#open = open
+    this.#reports = new LocalReadout(this.signal, {
+      ready: () => {
+        const gate = this.#gate
+        if (
+          !this.#valid() ||
+          this.#recovering ||
+          this.#phase !== 'ready' ||
+          this.#localReading ||
+          this.#port.waking ||
+          !this.#port.reporting ||
+          !gate ||
+          gate.speaking ||
+          gate.state === 'checking' ||
+          gate.playback?.context.state !== 'running'
+        )
+          return
+        return gate.playback
+      },
+      get: (after) => this.#port.localReport(after),
+      reading: (active) => {
+        if (!this.#valid()) return
+        this.#gate?.setEngaged(active)
+        this.#events.localReading?.(active)
+      },
+      notice: (text) => this.#events.reportNotice?.(text),
+    })
     this.#port = this.#newPort()
   }
   #newPort() {
@@ -109,6 +138,9 @@ export class OfficialCall {
       if (this.#port === port) this.#receive(event)
     })
     port.configureReports({
+      serial: (value) => {
+        if (this.#port === port && !this.#textOnly && this.#valid()) this.#reports.pending(value)
+      },
       unread: (count) => {
         if (this.#port === port && this.#valid()) this.#events.unreadReports?.(count)
       },
@@ -130,10 +162,12 @@ export class OfficialCall {
   #state(phase: CallPhase, resume = false) {
     if (this.closed) return
     clearTimeout(this.#timeout)
+    if (phase !== 'ready') this.#reports.cancel()
     this.#phase = phase
     this.#gate?.setEngaged(this.#localReading || phase === 'waiting' || phase === 'speaking')
     this.#events.state(phase)
     if (phase === 'ready') {
+      this.#reports.schedule()
       const notice = this.#port.takeReportNotice()
       if (notice) this.#events.reportNotice?.(notice)
       if (!resume) this.#idleUntil = 0
@@ -176,6 +210,7 @@ export class OfficialCall {
    * after an interruption must never clear the new utterance's pre-roll. */
   holdForReading() {
     if (!this.#valid() || this.#phase !== 'ready' || !this.#gate || this.#localReading) return
+    this.#reports.cancel()
     this.#port.cancelWake()
     this.#localReading = true
     const id = ++this.#readingId
@@ -190,12 +225,18 @@ export class OfficialCall {
       if (!this.canTalkOverReading) this.#gate?.reset(false)
       this.#localReading = false
       this.#gate?.setEngaged(false)
+      this.#reports.schedule()
     }
   }
   wakeNow() {
     return this.#valid() && this.#phase === 'ready' && !!this.#gate?.wakeNow()
   }
   interrupt(woken = false) {
+    if (this.#reports.playing) {
+      this.#reports.cancel()
+      this.#reports.schedule()
+      return
+    }
     this.#interrupt(woken, false)
   }
   #interrupt(woken: boolean, rearm: boolean) {
@@ -282,6 +323,8 @@ export class OfficialCall {
           if (this.#phase === 'hearing') this.interrupt()
         },
         wake: (state, detected) => {
+          if (state === 'open' || state === 'checking') this.#reports.cancel()
+          if (state === 'armed') this.#reports.schedule()
           if (state === 'open') {
             if (this.#phase === 'speaking' || this.#phase === 'waiting') this.interrupt(detected)
             else if (this.#phase === 'ready') this.#state('ready')
@@ -290,12 +333,7 @@ export class OfficialCall {
         detect: (word, progress) =>
           this.#valid() &&
           this.#phase === 'ready' &&
-          this.#port.detect(
-            word,
-            this.#gate?.playback,
-            progress,
-            () => this.#valid() && !this.#localReading,
-          ),
+          this.#port.detect(word, this.#gate?.playback, progress, () => this.#valid() && !this.#localReading),
         retry: (hint) => {
           if (
             !this.#valid() ||
@@ -335,6 +373,7 @@ export class OfficialCall {
   }
   #begin() {
     if (this.#recovering || !this.#valid() || !this.#format) return
+    this.#reports.cancel()
     if (this.#localReading) {
       if (!this.canTalkOverReading) return
       this.#readingId++

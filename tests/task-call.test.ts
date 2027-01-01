@@ -9,7 +9,7 @@ import { OfficialCall, type CallPhase } from '../src/device/live-call.ts'
 import { trackFocus, taskReports } from '../src/reports/client.ts'
 import type { VoiceGate, VoiceSessionHooks } from '../src/audio/gate.ts'
 
-async function connected(t: TestContext, reports = false) {
+async function connected(t: TestContext, reports = false, synth?: () => Promise<Response>) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100000 })
   const mock = (key: string, value: unknown) => {
     const old = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -19,7 +19,35 @@ async function connected(t: TestContext, reports = false) {
       else Reflect.deleteProperty(globalThis, key)
     })
   }
-  const window = { AudioEncoder: true, AudioDecoder: true, AudioWorkletNode: true }
+  const trace: string[] = []
+  const context = {
+    state: 'running',
+    resume: async () => {},
+    decodeAudioData: async () => ({ duration: 3 }),
+    createBufferSource: () => ({
+      connect() {},
+      disconnect() {},
+      start() {
+        trace.push('play')
+      },
+      stop() {
+        trace.push('stop')
+      },
+    }),
+  }
+  class Codec {
+    configure() {}
+    async flush() {}
+    close() {}
+  }
+  mock('AudioEncoder', Codec)
+  mock('AudioDecoder', Codec)
+  const storage = new Map<string, string>()
+  mock('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  })
+  const window = { localStorage, AudioEncoder: true, AudioDecoder: true, AudioWorkletNode: true }
   Object.assign(window, { top: window })
   mock('window', window)
   mock('document', { hidden: false })
@@ -41,6 +69,14 @@ async function connected(t: TestContext, reports = false) {
         respond = resolve
       })
     ops.push(op)
+    trace.push(op)
+    if (op === 'localReport')
+      return Response.json({
+        ok: true,
+        serial: JSON.parse(String(request.body)).after + 1,
+        text: '当前对话，已画好苹果。',
+      })
+    if (op === 'speak') return synth ? synth() : Response.json({ ok: true, data: 'UklGRgAA' })
     if (op === 'connect')
       return Response.json({
         ok: !reject,
@@ -59,7 +95,12 @@ async function connected(t: TestContext, reports = false) {
     async (_, h) => {
       opens++
       hooks = h
-      return { setEngaged() {}, reset() {}, connected() {} } as unknown as VoiceGate
+      return {
+        playback: { context, bus: {} },
+        setEngaged() {},
+        reset() {},
+        connected() {},
+      } as unknown as VoiceGate
     },
     {
       live: () => live,
@@ -87,6 +128,11 @@ async function connected(t: TestContext, reports = false) {
     notices,
     taskStates,
     counts,
+    trace,
+    report: async (serial = 1, events: object[] = []) => {
+      respond(Response.json({ ok: true, reportSerial: serial, unreadReports: serial, events }))
+      await flush()
+    },
     pending: async () => {
       respond(Response.json({ ok: true, unreadReports: 2, events: [] }))
       await flush()
@@ -111,7 +157,7 @@ test('通话中不把文字当唤醒词，也不合成或发起额外请求', as
   assert.match(f.notices.at(-1) ?? '', /暂不支持/)
   assert.equal(f.phases.at(-1), 'ready')
 })
-test('未读回执只更新本地计数，空闲时不发唤醒、语音或合成请求', async (t) => {
+test('旧宿主未提供回执序号时只更新本地计数，空闲时不发唤醒、语音或合成请求', async (t) => {
   const f = await connected(t, true)
   await f.pending()
   t.mock.timers.tick(30000)
@@ -170,10 +216,7 @@ for (const cause of ['manual', 'session', 'lock', 'ended', 'rejected', 'failure'
     await flush()
     if (cause === 'repeated') await f.drop()
     assert.equal(f.call.closed, true)
-    assert.equal(
-      f.ops.filter((v) => v === 'connect').length,
-      ['failure', 'repeated'].includes(cause) ? 2 : 1,
-    )
+    assert.equal(f.ops.filter((v) => v === 'connect').length, ['failure', 'repeated'].includes(cause) ? 2 : 1)
   })
 }
 
@@ -244,4 +287,126 @@ test('通话中关闭回执仍为后台任务保活，手动挂断立即生效',
   f.call.close()
   assert.ok(f.call.closed)
   assert.deepEqual(f.taskStates, [true])
+})
+
+test('回执等待小智听完、思考和播完，插话先同步停掉本机 TTS 再开启新一轮', async (t) => {
+  const f = await connected(t, true)
+  f.hooks.start()
+  await f.report()
+  const wait = async () => {
+    t.mock.timers.tick(1000)
+    await flush()
+  }
+  await wait()
+  assert.equal(f.phases.at(-1), 'hearing')
+  f.hooks.utterance(new Int16Array(0))
+  await flush()
+  assert.equal(f.phases.at(-1), 'waiting')
+  await wait()
+  const speak = (active: boolean) => f.report(1, [{ turn: 1, event: { type: 'speaking', active } }])
+  await speak(true)
+  assert.equal(f.phases.at(-1), 'speaking')
+  await wait()
+  assert.ok(!f.ops.includes('speak'))
+  await speak(false)
+  await wait()
+  assert.equal(f.phases.at(-1), 'ready')
+  assert.deepEqual(f.trace.slice(-3), ['localReport', 'speak', 'play'])
+  f.hooks.start()
+  await flush()
+  assert.deepEqual(f.trace.slice(-2), ['stop', 'listen'])
+  assert.deepEqual(f.counts, [1])
+  assert.ok(!f.ops.includes('opus') && !f.ops.includes('speak-dsh'))
+})
+
+test('本机打断只停回执，不向官方发送 abort，不重读，下一轮仍能朗读', async (t) => {
+  const f = await connected(t, true)
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  assert.equal(f.trace.at(-1), 'play')
+  f.call.interrupt()
+  assert.equal(f.trace.at(-1), 'stop')
+  await f.report()
+  t.mock.timers.tick(5000)
+  await flush()
+  assert.equal(f.ops.filter((op) => op === 'speak').length, 1)
+  assert.ok(!f.ops.includes('abort'))
+  await f.report(2)
+  t.mock.timers.tick(800)
+  await flush()
+  assert.equal(f.trace.at(-1), 'play')
+  f.call.close()
+  assert.ok(f.trace.includes('disconnect'))
+  assert.deepEqual(f.trace.slice(-2), ['stop', 'disconnect'])
+})
+
+test('关闭本机朗读立即静音，保留小智 MCP 查询和未读数量', async (t) => {
+  const f = await connected(t, true)
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  assert.equal(f.trace.at(-1), 'play')
+  taskReports.localReadout(false)
+  assert.equal(f.trace.at(-1), 'stop')
+  await f.report(2)
+  t.mock.timers.tick(1500)
+  await flush()
+  assert.deepEqual(f.counts, [1, 2])
+  assert.equal(f.ops.filter((op) => op === 'speak').length, 1)
+  assert.ok(!f.ops.includes('reportsOff'))
+})
+
+test('等待合成期间用户开始说话，晚到的音频不能抢播或插入小智对话', async (t) => {
+  let complete!: (res: Response) => void
+  const f = await connected(
+    t,
+    true,
+    () =>
+      new Promise((resolve) => {
+        complete = resolve
+      }),
+  )
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  assert.equal(f.trace.at(-1), 'speak')
+  f.hooks.start()
+  complete(Response.json({ ok: true, data: 'UklGRgAA' }))
+  await flush()
+  assert.equal(f.phases.at(-1), 'hearing')
+  assert.ok(!f.trace.includes('play'))
+  assert.deepEqual(f.counts, [1])
+})
+
+test('本机合成失败不重试、不切到云端、不影响小智通话', async (t) => {
+  const f = await connected(t, true, async () => Response.json({ ok: false }))
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  t.mock.timers.tick(8000)
+  await flush()
+  assert.match(f.notices.at(-1) ?? '', /本机朗读不可用/)
+  assert.deepEqual(f.ops, ['connect', 'focus', 'localReport', 'speak'])
+  assert.equal(f.call.closed, false)
+  assert.deepEqual(f.counts, [1])
+})
+
+test('连续回执逐个朗读，唤醒立即打断，保留官方查询队列', async (t) => {
+  const f = await connected(t, true)
+  await f.report(2)
+  t.mock.timers.tick(800)
+  await flush()
+  t.mock.timers.tick(4500)
+  await flush()
+  t.mock.timers.tick(800)
+  await flush()
+  assert.deepEqual(
+    f.trace.filter((v) => v === 'play' || v === 'stop'),
+    ['play', 'stop', 'play'],
+  )
+  f.hooks.wake?.('open', true)
+  assert.equal(f.trace.at(-1), 'stop')
+  assert.deepEqual(f.counts, [2])
+  assert.equal(f.call.closed, false)
 })

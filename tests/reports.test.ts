@@ -161,10 +161,7 @@ test('only an active MCP query may take a receipt, preserving other chats and fa
   assert.equal(s.active(), false)
   await op('disconnect')
   assert.equal((await op('connect', { target: { kind: 'official' }, reports: true })).reports, true)
-  assert.equal(
-    (await op('focus', { key: crypto.randomUUID(), session: 'other', running: false })).ok,
-    false,
-  )
+  assert.equal((await op('focus', { key: crypto.randomUUID(), session: 'other', running: false })).ok, false)
   await op('focus', { session: 'main', running: false })
   let id = 0
   const rpc = (method: string, params = {}) =>
@@ -175,13 +172,16 @@ test('only an active MCP query may take a receipt, preserving other chats and fa
 
   const tick = () => new Promise<void>((r) => setImmediate(r))
   assert.equal(packets.length, 0)
-  assert.deepEqual(await op('next'), { ok: true, events: [], unreadReports: 2 })
+  assert.deepEqual(await op('next'), { ok: true, events: [], unreadReports: 2, reportSerial: 2 })
+  assert.match((await op('localReport', { after: 0 })).text, /当前对话.*杯子/)
+  assert.match((await op('localReport', { after: 1 })).text, /后台对话.*小熊/)
+  assert.equal((await op('localReport', { after: -1 })).status, 400)
+  assert.equal((await op('localReport', { after: 2 })).text, undefined)
   for (const invalid of ['reportText', 'text', 'report', 'skipReport', 'reportEnd']) {
     assert.equal((await op(invalid, { turn: 1 })).status, 400)
   }
   assert.equal((await op('text', { turn: 1, text: '现在什么状态？' })).status, 400)
-  const query = (scope?: string) =>
-    rpc('tools/call', { name: reportTool, arguments: scope ? { scope } : {} })
+  const query = (scope?: string) => rpc('tools/call', { name: reportTool, arguments: scope ? { scope } : {} })
   const result = () => replies.at(-1)?.result?.content?.[0]?.text ?? ''
   query('unread')
   assert.ok(replies.at(-1)?.error)
@@ -204,6 +204,7 @@ test('only an active MCP query may take a receipt, preserving other chats and fa
   await tick()
   assert.match(result(), /当前对话.*杯子/)
   assert.equal((await op('next')).unreadReports, 1)
+  assert.match((await op('localReport', { after: 0 })).text, /后台对话.*小熊/)
   await op('abort', { turn: 2 })
   await begin(3)
   query()
@@ -214,9 +215,7 @@ test('only an active MCP query may take a receipt, preserving other chats and fa
   await op('disconnect', { reconnect: true })
   s.complete('main', 10, '已画好苹果。')
   key = crypto.randomUUID()
-  assert.ok(
-    (await op('connect', { target: { kind: 'official' }, reports: true, resume: previous })).reports,
-  )
+  assert.ok((await op('connect', { target: { kind: 'official' }, reports: true, resume: previous })).reports)
   await op('focus', { session: 'main', running: false })
   rpc('tools/list')
   for (const [n, pattern] of [

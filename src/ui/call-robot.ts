@@ -37,6 +37,7 @@ const face = `<svg data-xz-bot="ready" viewBox="0 0 56 48" width="48" height="42
 </svg>`
 
 function pose(s: Readonly<PanelState>) {
+  if (s.localReading) return ['speaking', '本机正在朗读 DSH 回执']
   if (s.phase === 'connecting') return ['joining', '正在连接']
   if (s.phase === 'waiting') return ['thinking', '等待回复']
   if (s.phase === 'speaking') return ['speaking', '小智正在说话']
@@ -136,7 +137,7 @@ function mountRobot(panel: PanelContext, open?: () => void) {
   }
   button('end').onclick = () => panel.hangup()
   action.onclick = () => {
-    if (panel.snapshot().phase === 'ready') panel.wake()
+    if (panel.snapshot().phase === 'ready' && !panel.snapshot().localReading) panel.wake()
     else panel.interrupt()
   }
   window.addEventListener('resize', place, { signal })
@@ -193,6 +194,7 @@ export function callRobot(panel: PanelContext, open?: () => void) {
       state.phase,
       state.typed,
       state.armed,
+      state.localReading,
       state.taskRunning,
       state.unreadReports,
       enabled,

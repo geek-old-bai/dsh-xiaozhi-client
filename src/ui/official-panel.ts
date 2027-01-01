@@ -9,6 +9,7 @@ import { describeOfficial, failures, OFFICIAL_OTA, type OfficialResult } from '.
 export const officialTemplate = `
 <section id="officialPane" aria-labelledby="officialTab" hidden>
   <label><input type="checkbox" id="taskReports">允许小智查询 DSH 任务回执</label>
+  <label><input type="checkbox" id="localReadout">空闲时用本机声音朗读 DSH 回执（含后台任务）</label>
   <p class="fine">通话期间在本机暂存各轮脱敏回执。查询当前任务只返回当前对话，查询未读回执可包含后台任务。官方可能保存查询结果。挂断或关闭此选项会清空回执，重新开启在下次通话生效。</p>
   <div class="ota-origin"><span>官方配置接口</span><code>api.tenclass.net</code></div>
   <section class="ota-result" id="officialResult" data-state="initial" role="status" aria-live="polite">
@@ -45,10 +46,17 @@ export function attachOfficial(
   const dialog = el<HTMLDialogElement>('device')
   const official = el('officialPane')
   const reports = el<HTMLInputElement>('taskReports')
+  const local = el<HTMLInputElement>('localReadout')
   const sync = () => {
+    local.disabled = core.taskReports.mode() !== 'client'
+    local.checked = !local.disabled && core.taskReports.localReadout()
     reports.checked = core.taskReports.mode() === 'client'
   }
   sync()
+  local.onchange = () => {
+    core.taskReports.localReadout(local.checked)
+    sync()
+  }
   reports.onchange = () => {
     core.taskReports.enabled(reports.checked)
     sync()

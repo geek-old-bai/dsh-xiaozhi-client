@@ -13,7 +13,7 @@ export type EventSource = (
 ) => () => void
 type Result = { state: keyof typeof reports; summary?: string }
 type Turn = { seq: number; blocked: boolean; summary?: string; result?: Result }
-type Receipt = { session: string; result: Result }
+type Receipt = { serial: number; session: string; result: Result }
 
 function visible(content: unknown) {
   if (typeof content === 'string') return content
@@ -27,6 +27,30 @@ function visible(content: unknown) {
 export class TaskReports {
   #turns = new Map<string, Turn>()
   #queue: Receipt[] = []
+  #serial = 0
+  get serial() {
+    return this.#serial
+  }
+  /** Local playback has its own cursor. Never acknowledge an MCP request here. */
+  localReport(after: number) {
+    const item = this.#queue.find((entry) => entry.serial > after)
+    return item ? { serial: item.serial, text: this.#describe(item) } : { serial: this.#serial }
+  }
+  #describe(item: Receipt) {
+    return (
+      reportText(this.#locale, item.session === this.#focus ? '当前对话，' : '后台对话，') +
+      this.#format(item.result)
+    )
+  }
+  #format(r: Result) {
+    const t = (key: keyof typeof reports) => reportText(this.#locale, key)
+    return (
+      t(r.state) +
+      (r.state === '本轮已完成。'
+        ? (r.summary?.replaceAll('作品文件', t('作品文件')) ?? t('详情请在电脑上查看。'))
+        : '')
+    )
+  }
   #focus = ''
   #running = false
   #wake: () => void
@@ -130,7 +154,7 @@ export class TaskReports {
                       : '本轮已结束，请在电脑上查看状态。',
               }
         t.summary = undefined
-        this.#queue.push({ session: id, result: t.result })
+        this.#queue.push({ serial: ++this.#serial, session: id, result: t.result })
         this.#wake()
       })
     } catch (err) {
@@ -151,16 +175,11 @@ export class TaskReports {
   }
   read(scope: 'current' | 'unread' = 'current', signal?: AbortSignal) {
     const t = (key: keyof typeof reports) => reportText(this.#locale, key)
-    const result = (r: Result) =>
-      t(r.state) +
-      (r.state === '本轮已完成。'
-        ? (r.summary?.replaceAll('作品文件', t('作品文件')) ?? t('详情请在电脑上查看。'))
-        : '')
     if (scope === 'unread') {
       const item = this.#queue[0]
       if (!item) return t('没有未读任务回执。')
       if (signal) this.#selected.set(signal, item)
-      return t(item.session === this.#focus ? '当前对话，' : '后台对话，') + result(item.result)
+      return this.#describe(item)
     }
     if (!this.#focus) return t('当前没有可确认的 DSH 对话。')
     const turn = this.#turns.get(this.#focus)
@@ -171,7 +190,7 @@ export class TaskReports {
       if (item) this.#selected.set(signal, item)
     }
     return (
-      t('当前对话，') + (turn?.result ? result(turn.result) : t('目前空闲，通话期间尚未收到本轮结果。'))
+      t('当前对话，') + (turn?.result ? this.#format(turn.result) : t('目前空闲，通话期间尚未收到本轮结果。'))
     )
   }
   close() {

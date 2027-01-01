@@ -59,7 +59,15 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
     session?.abort()
     session = undefined
     old?.close()
-    publish({ phase: 'idle', typed: false, armed: false, taskRunning: false, unreadReports: 0, message })
+    publish({
+      phase: 'idle',
+      typed: false,
+      armed: false,
+      taskRunning: false,
+      unreadReports: 0,
+      localReading: false,
+      message,
+    })
   }
   signal.addEventListener(
     'abort',
@@ -151,6 +159,9 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
       }, active.signal)
       if (!live()) return false
       call = core.callCurrent({
+        localReading: (localReading) => {
+          if (live()) publish({ localReading })
+        },
         unreadReports: (unreadReports) => {
           if (live()) publish({ unreadReports })
         },
@@ -216,7 +227,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
       if (state.phase === 'ready') call?.wakeNow()
     },
     interrupt() {
-      if (state.phase === 'waiting' || state.phase === 'speaking') call?.interrupt()
+      if (state.localReading || state.phase === 'waiting' || state.phase === 'speaking') call?.interrupt()
     },
     getCode: () => activation.run(GET_CODE),
     verify: () => activation.run(CHECK_BINDING),
