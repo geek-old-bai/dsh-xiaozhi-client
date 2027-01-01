@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "title": {
+    "zh": "小智客户端",
+    "en": "Xiaozhi Client"
+  },
+  "plugins": [
+    {
+      "name": "@geek-old-bai/dsh-xiaozhi-client",
+      "title": {
+        "zh": "小智客户端",
+        "en": "Xiaozhi Client"
+      },
+      "author": "geek-old-bai",
+      "description": {
+        "zh": "语音与文字对话、离线唤醒和 DSH 任务回执。",
+        "en": "Voice and text chat, offline wake words and DSH task reports."
+      },
+      "homepage": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
+      "repository": {
+        "url": "https://github.com/geek-old-bai/dsh-xiaozhi-client"
+      },
+      "versions": [
+        {
+          "version": "0.6.1",
+          "publishTimestamp": 1798789316,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
+            "commit": "f314b4214afd7aba432f4a01849c12c2632f22a6"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
+          }
+        },
+        {
+          "version": "0.6.0",
+          "publishTimestamp": 1798788076,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
+            "commit": "e86a2f46d4577ab20844b6105c0a33d162d8e2c2"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
+          }
+        }
+      ]
+    }
+  ]
+}
