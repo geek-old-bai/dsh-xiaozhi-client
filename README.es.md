@@ -119,6 +119,8 @@ Cuando aparezca en la lista y en la configuración, ejecuta `dsh web`. Si ya est
 
 <a id="git-url"></a>
 
+Si macOS muestra `ERR_PNPM_UNEXPECTED_STORE` (`v10` → `v11`), cierra DSH con ⌘Q. En la raíz del código fuente ejecuta `bash scripts/repair-desktop-store.command` y vuelve a intentar la instalación. La herramienta guarda una copia de las dependencias y usa el pnpm incluido con el archivo de bloqueo existente.
+
 <details>
 <summary><b>Instalar con una URL de Git en el escritorio o en la web</b></summary>
 

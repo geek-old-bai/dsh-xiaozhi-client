@@ -119,6 +119,8 @@ dsh web --dump-config | Select-String -SimpleMatch '@geek-old-bai/dsh-xiaozhi-cl
 
 <a id="git-url"></a>
 
+在 macOS 遇到 `ERR_PNPM_UNEXPECTED_STORE`（`v10` → `v11`）时，先[修复桌面插件目录](#repair-store)，再重试 Git 安装。
+
 <details>
 <summary><b>从 Git 地址安装到桌面版或 Web 版</b></summary>
 
@@ -286,6 +288,20 @@ export function apply(ctx: {
 <a id="faq"></a>
 
 ## 常见问题
+
+<a id="repair-store"></a>
+
+### macOS 安装时提示 ERR_PNPM_UNEXPECTED_STORE
+
+如果报错中的目录是 `~/.dsh/profiles/desktop/node_modules`，旧存储为 `v10`、新存储为 `v11`，请先保存工作，按 ⌘Q 完全退出 DSH。下载并解压本项目源码，在项目根目录执行以下命令，无需预先安装插件。
+
+```bash
+bash scripts/repair-desktop-store.command
+```
+
+工具使用桌面版内置的 Node 和 pnpm，把原依赖和配置备份到桌面配置目录下的 `.xiaozhi-store-backup-*`，按锁文件重装依赖并跳过安装脚本。若安装或校验失败，工具会尝试恢复原目录。修复完成后打开 DSH，再次[从 Git 安装](#git-url)。请保留备份，确认原有插件正常后再处理。
+
+默认处理 `~/.dsh/profiles/desktop`。已设置 `DSH_HOME` 时以它为准。工具不修改全局 pnpm 配置。其他目录或版本的冲突请参阅 [pnpm 错误说明](https://pnpm.io/errors#err_pnpm_unexpected_store)。
 
 <details>
 <summary><b>安装后没有按钮、依赖缺失或模型没有响应</b></summary>

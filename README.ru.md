@@ -119,6 +119,8 @@ dsh web --dump-config | Select-String -SimpleMatch '@geek-old-bai/dsh-xiaozhi-cl
 
 <a id="git-url"></a>
 
+Если в macOS появляется `ERR_PNPM_UNEXPECTED_STORE` (`v10` → `v11`), закройте DSH с помощью ⌘Q. В корне исходного кода выполните `bash scripts/repair-desktop-store.command` и повторите установку. Скрипт сохраняет резервную копию зависимостей и использует встроенный pnpm с текущим файлом блокировки.
+
 <details>
 <summary><b>Установка по адресу Git в настольной или веб-версии</b></summary>
 

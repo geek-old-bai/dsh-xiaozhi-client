@@ -119,6 +119,8 @@ Once the plugin appears in both the list and the configuration, run `dsh web`. S
 
 <a id="git-url"></a>
 
+If Git installation on macOS reports `ERR_PNPM_UNEXPECTED_STORE` (`v10` → `v11`), quit DSH with ⌘Q. From the source root, run `bash scripts/repair-desktop-store.command` and retry. The tool backs up desktop dependencies and uses the bundled pnpm with the existing lockfile.
+
 <details>
 <summary><b>Use a Git URL on desktop or Web</b></summary>
 
