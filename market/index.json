@@ -13,14 +13,26 @@
       },
       "author": "geek-old-bai",
       "description": {
-        "zh": "语音与文字对话、离线唤醒和 DSH 任务回执。",
-        "en": "Voice and text chat, offline wake words and DSH task reports."
+        "zh": "语音对话、离线唤醒和 DSH 任务回执查询。",
+        "en": "Voice calls, offline wake words and DSH task queries."
       },
       "homepage": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
       "repository": {
         "url": "https://github.com/geek-old-bai/dsh-xiaozhi-client"
       },
       "versions": [
+        {
+          "version": "0.6.2",
+          "publishTimestamp": 1798790098,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
+            "commit": "ffddaed8606c78cc85bd4d793611fcec4ca00c0a"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
+          }
+        },
         {
           "version": "0.6.1",
           "publishTimestamp": 1798789316,
