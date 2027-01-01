@@ -9,14 +9,7 @@ import { DeviceError, loadIdentity, localAddress, type Identity, type Target } f
 import type { DeviceEvent, Status } from './session.ts'
 import type { BrowserEvent } from '../native.ts'
 import { officialIdentity } from '../official.ts'
-import {
-  DEVICE_TAG,
-  isRecord,
-  maxDeviceBody,
-  plainAudio,
-  validDeviceText,
-  validWakeWord,
-} from '../voice-contract.ts'
+import { DEVICE_TAG, isRecord, maxDeviceBody, plainAudio, validWakeWord } from '../voice-contract.ts'
 import { voiceHandler } from '../voice-host.ts'
 import { TaskReports, type EventSource } from '../reports/host.ts'
 import type { McpRegistry } from '../mcp/registry.ts'
@@ -31,7 +24,6 @@ type Client = {
   readonly status: Status
   readonly turn: {
     start(): void
-    text?(text: string): void
     detect?(word: string): void
     abort(reason?: 'wake_word_detected'): void
     finish(): void
@@ -68,12 +60,12 @@ class VoiceLink {
   readonly client: Client
   readonly key: string
   activeTurn = 0
-  directText = false
   wakeText = false
   closed = false
   fault?: 'expired' | 'overflow'
   connecting = true
   #pending: VoiceFrame[] = []
+  #lastUnread = 0
   #wake?: () => void
   #idle?: ReturnType<typeof setTimeout>
   #sent = 0
@@ -100,7 +92,6 @@ class VoiceLink {
   }
   push(evt: DeviceEvent) {
     if (this.closed || (this.connecting && evt.type !== 'catalog')) return
-    if (this.reports?.reading && !this.reports.consumed && evt.type === 'audio') return
     if (this.#pending.length >= 320) {
       this.close('overflow')
       return
@@ -116,7 +107,7 @@ class VoiceLink {
   }
   async next(signal: AbortSignal) {
     if (this.#wake || this.closed || this.connecting) return { ok: false }
-    if (!this.#pending.length && !signal.aborted)
+    if (!this.#pending.length && this.#lastUnread === (this.reports?.unread ?? 0) && !signal.aborted)
       await new Promise<void>((resolve) => {
         const wake = () => {
           clearTimeout(timer)
@@ -129,43 +120,15 @@ class VoiceLink {
         signal.addEventListener('abort', wake, { once: true })
       })
     if (this.closed || signal.aborted) return { ok: false, fault: this.fault }
+    this.#lastUnread = this.reports?.unread ?? 0
     return {
       ok: true,
       events: this.#pending.splice(0, 40),
-      ...(this.reports
-        ? {
-            pendingReport: this.reports.pending,
-            reportRead: this.reports.consumed,
-            reportTurn: this.activeTurn,
-          }
-        : {}),
+      unreadReports: this.#lastUnread,
     }
   }
   apply(op: string, turn: number, payload: unknown) {
     if (this.closed || this.connecting) return false
-    if (op === 'text' || op === 'reportText') {
-      const device = this.client.turn
-      if (
-        !this.directText ||
-        !device.text ||
-        turn <= this.activeTurn ||
-        this.#audioDeadline ||
-        this.reports?.reading
-      )
-        return false
-      const text = op === 'reportText' ? this.reports?.prompt : payload
-      if (!validDeviceText(text)) return false
-      if (op === 'reportText' && !this.reports?.begin('text')) return false
-      this.#pending = this.#pending.filter((p) => !p.turn)
-      this.activeTurn = turn
-      try {
-        device.text(text)
-        return true
-      } catch (error) {
-        this.reports?.end(true)
-        throw error
-      }
-    }
     if (op === 'detect' && turn > this.activeTurn) {
       const device = this.client.turn
       if (!this.wakeText || !device.detect || !validWakeWord(payload) || this.#audioDeadline) return false
@@ -174,9 +137,7 @@ class VoiceLink {
       device.detect(payload)
       return true
     }
-    if ((op === 'listen' || op === 'report') && turn > this.activeTurn) {
-      if (op === 'report' && !this.reports?.begin()) return false
-      if (op === 'listen') this.reports?.end()
+    if (op === 'listen' && turn > this.activeTurn) {
       this.client.turn.start()
       this.#pending = this.#pending.filter((p) => !p.turn)
       this.activeTurn = turn
@@ -189,7 +150,6 @@ class VoiceLink {
       if (payload !== undefined && (!this.wakeText || payload !== 'wake_word_detected')) return false
       this.#audioDeadline = 0
       this.client.turn.abort(payload)
-      this.reports?.end()
       this.#pending = this.#pending.filter((p) => !p.turn)
       return true
     }
@@ -220,9 +180,21 @@ export function createDeviceHandler(
   extension?: { registry: McpRegistry; subscribe: EventSource },
 ) {
   let link: VoiceLink | undefined
+  // Only the same live panel can resume its read-only inbox during a socket replacement.
+  let held: { key: string; reports: TaskReports; timer: ReturnType<typeof setTimeout> } | undefined
+  function releaseHeld(resume?: unknown) {
+    if (!held) return
+    const prior = held
+    held = undefined
+    clearTimeout(prior.timer)
+    if (resume === prior.key) return prior.reports
+    prior.reports.close()
+    return undefined
+  }
   lifetime.addEventListener(
     'abort',
     () => {
+      releaseHeld()
       link?.close()
       link = undefined
     },
@@ -244,7 +216,11 @@ export function createDeviceHandler(
         Object.keys(msg).every((k) => k === 'op' || k === 'key' || keys.includes(k))
       if (op === 'connect') {
         const target = destination(msg.target)
-        if (!exact('target', 'reports', 'locale') || (msg.reports !== undefined && msg.reports !== true))
+        if (
+          !exact('target', 'reports', 'locale', 'resume') ||
+          (msg.resume !== undefined && (typeof msg.resume !== 'string' || msg.reports !== true)) ||
+          (msg.reports !== undefined && msg.reports !== true)
+        )
           return
         if (!target && isRecord(msg.target) && msg.target.kind === 'local')
           return { ok: false, message: '仅支持本机回环地址，例如 http://127.0.0.1:8003/xiaozhi/ota/' }
@@ -253,7 +229,13 @@ export function createDeviceHandler(
         let current: VoiceLink
         try {
           current = link = new VoiceLink(key, identityFor(target), factory)
-          if (target === 'official' && msg.reports && extension) {
+          const resumed = releaseHeld(
+            target === 'official' && msg.reports && extension ? msg.resume : undefined,
+          )
+          if (resumed) {
+            current.reports = resumed
+            resumed.onChange(current.notify)
+          } else if (target === 'official' && msg.reports && extension) {
             try {
               current.reports = new TaskReports(
                 extension.registry,
@@ -276,7 +258,6 @@ export function createDeviceHandler(
             current.close()
             return { ok: false }
           }
-          current.directText = target === 'official' && typeof current.client.turn.text === 'function'
           current.wakeText = target === 'official' && typeof current.client.turn.detect === 'function'
           current.connecting = false
           current.touch()
@@ -284,7 +265,6 @@ export function createDeviceHandler(
             ok: true,
             status,
             ...(current.reports ? { reports: true } : {}),
-            ...(current.directText ? { directText: true } : {}),
             ...(current.wakeText ? { wakeText: true } : {}),
           }
         } catch (e) {
@@ -300,7 +280,13 @@ export function createDeviceHandler(
       }
       if (!link || key !== link.key) return { ok: false }
       if (link.closed) return { ok: false, ...(op === 'next' ? { fault: link.fault } : {}) }
-      if (op === 'disconnect' && exact()) {
+      if (op === 'disconnect' && (exact() || (exact('reconnect') && msg.reconnect === true))) {
+        if (msg.reconnect && link.reports) {
+          const reports = link.reports
+          link.reports = undefined
+          reports.onChange(() => {})
+          held = { key, reports, timer: setTimeout(() => releaseHeld(), 5000).unref() }
+        }
         link.close()
         link = undefined
         return { ok: true }
@@ -320,46 +306,27 @@ export function createDeviceHandler(
         link.reports.focus(msg.session, msg.running, msg.locale)
         return { ok: true }
       }
-      if (op === 'skipReport' && exact() && link.reports?.begin()) {
-        link.reports.end(true)
-        link.notify()
-        return { ok: true }
-      }
       if (op === 'reportsOff' && exact()) {
-        if (link.reports?.reading) link.apply('abort', link.activeTurn, undefined)
         link.reports?.close()
         link.reports = undefined
         return { ok: true }
       }
-      if (op === 'reportEnd' && exact('turn') && turn === link.activeTurn && link.reports?.reading) {
-        link.client.turn.abort()
-        link.reports.end(true)
-        link.notify()
-        return { ok: true }
-      }
       if (
-        !['listen', 'report', 'finish', 'abort', 'opus', 'detect', 'text', 'reportText'].includes(op) ||
+        !['listen', 'finish', 'abort', 'opus', 'detect'].includes(op) ||
         typeof turn !== 'number' ||
         !Number.isSafeInteger(turn) ||
         turn < 1 ||
         !(op === 'opus'
           ? exact('turn', 'data')
-          : op === 'text'
-            ? exact('turn', 'text') && validDeviceText(msg.text)
-            : op === 'detect'
-              ? exact('turn', 'word') && validWakeWord(msg.word)
-              : op === 'abort'
-                ? exact('turn', 'reason') &&
-                  (msg.reason === undefined || msg.reason === 'wake_word_detected')
-                : exact('turn'))
+          : op === 'detect'
+            ? exact('turn', 'word') && validWakeWord(msg.word)
+            : op === 'abort'
+              ? exact('turn', 'reason') && (msg.reason === undefined || msg.reason === 'wake_word_detected')
+              : exact('turn'))
       )
         return
       try {
-        const ok = link.apply(
-          op,
-          turn,
-          op === 'text' ? msg.text : op === 'detect' ? msg.word : op === 'abort' ? msg.reason : msg.data,
-        )
+        const ok = link.apply(op, turn, op === 'detect' ? msg.word : op === 'abort' ? msg.reason : msg.data)
         if (ok) link.touch()
         return { ok }
       } catch {

@@ -3,7 +3,7 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import { ensure, record, type Identity, type Endpoint } from './bootstrap.ts'
-import { validDeviceText, validWakeWord } from '../voice-contract.ts'
+import { validWakeWord } from '../voice-contract.ts'
 import type { DeviceMcp } from '../mcp/device.ts'
 import type { McpEvent } from '../mcp/device.ts'
 
@@ -106,22 +106,6 @@ export class DeviceTurn {
     this.#lastWord = word
     this.#wake = this.#accept = true
     this.#json({ type: 'listen', state: 'detect', text: word })
-  }
-  /** Explicit chat input uses a single detect packet. Passive wakes never open MCP. */
-  text(text: string) {
-    ensure(validDeviceText(text), 'ORDER', '文字格式无效')
-    ensure(!this.#listening, 'ORDER', '当前正在听')
-    if (this.#speaking || this.#accept) this.abort()
-    this.#mcp?.listen()
-    this.#mcp?.finish()
-    this.#accept = true
-    try {
-      this.#json({ type: 'listen', state: 'detect', text: text.trim() })
-    } catch (error) {
-      this.#accept = false
-      this.#mcp?.end()
-      throw error
-    }
   }
   start() {
     ensure(!this.#listening, 'ORDER', '当前已经在听')

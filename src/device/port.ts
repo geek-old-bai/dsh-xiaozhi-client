@@ -10,7 +10,6 @@ import {
   DEVICE_TAG,
   isRecord,
   plainAudio,
-  validDeviceText,
   validWakeWord,
   type VoiceOperation,
   type VoiceTarget,
@@ -18,10 +17,17 @@ import {
 import type { WakeResponse } from '../audio/gate.ts'
 import { WakeReply } from './wake-reply.ts'
 import { focus, followFocus, taskReports } from '../reports/client.ts'
-import { ReportPlayer, type ReportHooks } from '../reports/player.ts'
+type ReportHooks = {
+  unread?(count: number): void
+  ready?(): boolean
+  playback?(): Playback | undefined
+  state?(phase: 'waiting' | 'speaking' | 'ready'): void
+  message?(message: string): void
+}
 import type { Playback } from '../audio/playback.ts'
 import type { AudioFormat, Status } from './session.ts'
 
+export const unsupportedText = '小智官方暂不支持直接发送文字。草稿仅保留在本机，请使用语音对话。'
 class ProtocolError extends Error {}
 
 function statusOf(input: unknown): Status | undefined {
@@ -107,21 +113,19 @@ export class DevicePort {
   #started = false
   #wakeFormat?: AudioFormat
   #wake?: WakeReply
-  #directText = false
   #reports = false
   #hooks?: ReportHooks
-  #report?: ReportPlayer
-  #format?: AudioFormat
-  #pending = false
-  #retry?: ReturnType<typeof setTimeout>
+  #unread = 0
+  #setUnread(count: number) {
+    if (count === this.#unread) return
+    this.#unread = count
+    this.#hooks?.unread?.(count)
+  }
   configureReports(hooks: ReportHooks) {
     this.#hooks = hooks
   }
   get reporting() {
     return this.#reports
-  }
-  get readingReport() {
-    return !!this.#report
   }
   #reportNotice = ''
   takeReportNotice() {
@@ -129,49 +133,16 @@ export class DevicePort {
     this.#reportNotice = ''
     return message
   }
+  // Compatibility with extensions that used to stop proactive readouts.
   cancelTaskReport() {
-    const active = this.#report
-    active?.finish()
-    return !!active
-  }
-  #schedule() {
-    if (!this.#reports || !this.#pending || this.closed || this.#report || this.#retry) return
-    this.#retry = setTimeout(() => {
-      this.#retry = undefined
-      const hooks = this.#hooks
-      if (!hooks || !this.#format || !this.#reports || !this.#pending || this.closed) return
-      if (this.#active || document.hidden || !hooks.ready()) return this.#schedule()
-      let turn = 0
-      const player: ReportPlayer = (this.#report = new ReportPlayer(hooks, this.#format, {
-        start: async () => {
-          if (this.#report !== player || this.#active) return false
-          turn = this.#active = ++this.#counter
-          const result = await this.#enqueue('reportText')
-          if (!result.ok && !this.closed && this.#report === player) {
-            // A lost POST acknowledgement is ambiguous. Never replay this receipt.
-            this.#reports = false
-            void this.#post({ op: 'reportsOff' }).catch(() => {})
-          }
-          return result.ok
-        },
-        end: (interrupt) => {
-          if (this.#report !== player) return
-          this.#report = undefined
-          this.#pending = false
-          if (this.closed) return
-          if (turn && turn === this.#active) void this.#enqueue('reportEnd')
-          else if (!turn && !interrupt) void this.#post({ op: 'skipReport' }).catch(() => {})
-        },
-      }))
-      void player.run()
-    }, 650)
+    return false
   }
   #watchReports() {
     const signal = this.#controller.signal
     const stop = taskReports.subscribe((mode) => {
       if (mode === 'client' || !this.#reports) return
       this.#reports = false
-      this.cancelTaskReport()
+      this.#setUnread(0)
       void this.#post({ op: 'reportsOff' }).catch(() => {})
     })
     signal.addEventListener('abort', stop, { once: true })
@@ -205,7 +176,7 @@ export class DevicePort {
       timeout,
     )
   }
-  async connect(target: VoiceTarget): Promise<NativeResult> {
+  async connect(target: VoiceTarget, previous?: DevicePort): Promise<NativeResult> {
     if (this.#started || this.closed) return { ok: false }
     this.#started = true
     try {
@@ -216,7 +187,17 @@ export class DevicePort {
       const base = { op: 'connect', target }
       let reply: Record<string, unknown>
       try {
-        reply = await this.#post(reports ? { ...base, reports: true, locale: current() } : base, 28000)
+        reply = await this.#post(
+          reports
+            ? {
+                ...base,
+                reports: true,
+                locale: current(),
+                ...(previous?.reporting ? { resume: previous.#key } : {}),
+              }
+            : base,
+          28000,
+        )
       } catch (error) {
         if (!reports || this.closed || !(error instanceof VoiceRequestError) || error.fault !== 400)
           throw error
@@ -236,17 +217,16 @@ export class DevicePort {
         }
       }
       if (target.kind === 'official' && reply.wakeText === true) this.#wakeFormat = status.format
-      this.#directText = target.kind === 'official' && reply.directText === true
-      if (reports && (!this.#directText || reply.reports !== true) && taskReports.mode() === 'client') {
+      if (reports && reply.reports !== true && taskReports.mode() === 'client') {
         this.#reportNotice = '已接通。本次通话未启用任务回执，请检查小智客户端是否已更新。'
       }
-      if (reports && !this.#directText && reply.reports === true) await this.#post({ op: 'reportsOff' })
-      if (reports && this.#directText && reply.reports === true) {
+      if (reports && reply.reports === true) {
         this.#reports = true
-        this.#format = status.format
+        this.#unread = -1
         this.#watchReports()
         if (taskReports.mode() !== 'client') {
           this.#reports = false
+          this.#setUnread(0)
           await this.#post({ op: 'reportsOff' })
         }
       }
@@ -296,8 +276,14 @@ export class DevicePort {
         if (!Array.isArray(result.events) || result.events.length > 40)
           throw new VoiceRequestError(DEVICE_PATH, 'response')
         if (this.#reports) {
-          this.#pending = result.pendingReport === true
-          this.#schedule()
+          const count = result.unreadReports
+          this.#setUnread(
+            typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
+              ? count
+              : result.pendingReport === true
+                ? 1
+                : 0,
+          )
         }
         for (const frame of result.events) {
           if (this.closed) return
@@ -305,11 +291,6 @@ export class DevicePort {
             throw new VoiceRequestError(DEVICE_PATH, 'response')
           if (frame.turn !== 0 && frame.turn !== this.#active) continue
           const event = eventOf(frame.event)
-          if (frame.turn && this.#report) {
-            if (event)
-              this.#report.receive(event, result.reportTurn === frame.turn && result.reportRead === true)
-            continue
-          }
           // Wake responses cannot feed STT, the chat transcript, or an MCP action.
           if (frame.turn && this.#wake) {
             if (event) this.#wake.receive(event)
@@ -390,7 +371,6 @@ export class DevicePort {
     this.#wake = undefined
   }
   cancelWake() {
-    if (this.cancelTaskReport()) return true
     if (!this.#wake) return false
     void this.send('abort')
     return true
@@ -398,7 +378,6 @@ export class DevicePort {
   /** Serialize control and Opus. Interrupting invalidates stale queued frames immediately. */
   send(op: VoiceOperation, data?: string): Promise<NativeResult> {
     if (this.closed) return Promise.resolve({ ok: false })
-    if (op === 'listen' || op === 'abort') this.cancelTaskReport()
     if (op === 'listen') {
       if (this.#active) void this.send('abort')
       this.#active = ++this.#counter
@@ -408,34 +387,26 @@ export class DevicePort {
     return this.#enqueue(op, data)
   }
   get canSendText() {
-    return this.#directText && !this.closed && !this.#active
+    return false
   }
-  sendText(text: string): Promise<NativeResult> {
-    if (!this.canSendText || !validDeviceText(text)) return Promise.resolve({ ok: false })
-    this.#active = ++this.#counter
-    return this.#enqueue('text', text)
+  async sendText(_text: string): Promise<NativeResult> {
+    return { ok: false, message: unsupportedText }
   }
-  #enqueue(
-    op: VoiceOperation | 'detect' | 'reportText' | 'text' | 'reportEnd',
-    data?: string,
-  ): Promise<NativeResult> {
+  #enqueue(op: VoiceOperation | 'detect', data?: string): Promise<NativeResult> {
     const turn = this.#active
     if (!turn) return Promise.resolve({ ok: op === 'abort' })
-    if (op === 'abort' || op === 'reportEnd') this.#active = 0
+    if (op === 'abort') this.#active = 0
     const perform = async (): Promise<NativeResult> => {
-      if (this.closed || (op !== 'abort' && op !== 'reportEnd' && turn !== this.#active))
-        return { ok: false }
+      if (this.closed || (op !== 'abort' && turn !== this.#active)) return { ok: false }
       try {
         const extra =
           op === 'opus'
             ? { data }
-            : op === 'text'
-              ? { text: data }
-              : op === 'detect'
-                ? { word: data }
-                : op === 'abort' && this.#wakeFormat && data === 'wake_word_detected'
-                  ? { reason: data }
-                  : {}
+            : op === 'detect'
+              ? { word: data }
+              : op === 'abort' && this.#wakeFormat && data === 'wake_word_detected'
+                ? { reason: data }
+                : {}
         const response = await this.#post({ op, turn, ...extra }, op === 'detect' ? 1800 : undefined)
         return { ok: response.ok === true && !this.closed }
       } catch {
@@ -450,18 +421,16 @@ export class DevicePort {
   drained() {
     if (!this.#wake) this.#active = 0
   }
-  async disconnect() {
+  async disconnect(reconnect = false) {
     if (this.closed) return
     this.#controller.abort()
-    clearTimeout(this.#retry)
-    this.cancelTaskReport()
     this.#clearWake()
     this.#active = 0
     if (this.#started)
       await voicePost(
         DEVICE_PATH,
         DEVICE_TAG,
-        { op: 'disconnect', key: this.#key },
+        { op: 'disconnect', key: this.#key, ...(reconnect && this.#reports ? { reconnect: true } : {}) },
         undefined,
         4000,
         true,

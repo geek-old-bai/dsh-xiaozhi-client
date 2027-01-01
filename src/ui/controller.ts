@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { unsupportedText } from '../device/port.ts'
 import { validDeviceText } from '../voice-contract.ts'
 import type { XiaozhiService } from '../service.ts'
 import type { PanelContext, PanelState } from '../../types/ui.d.ts'
@@ -21,6 +22,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
     phase: 'idle',
     typed: false,
     taskRunning: false,
+    unreadReports: 0,
     armed: false,
     word: settings.word,
     vad: settings.vad,
@@ -57,7 +59,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
     session?.abort()
     session = undefined
     old?.close()
-    publish({ phase: 'idle', typed: false, armed: false, taskRunning: false, message })
+    publish({ phase: 'idle', typed: false, armed: false, taskRunning: false, unreadReports: 0, message })
   }
   signal.addEventListener(
     'abort',
@@ -74,6 +76,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
         phase: 'idle',
         typed: false,
         taskRunning: false,
+        unreadReports: 0,
         message: '',
       })
     },
@@ -115,23 +118,20 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
       publish({ code: '', binding: 'unknown', message: '激活码已隐藏，请按需重新获取。' })
     },
   })
-  let typedMessage = ''
   function beginTurn() {
     const { userText, assistantText } = state
     const history =
       userText || assistantText
         ? Object.freeze([...state.history.slice(-18), Object.freeze({ userText, assistantText })])
         : state.history
-    publish({ history, userText: typedMessage, assistantText: '' })
-    typedMessage = ''
+    publish({ history, userText: '', assistantText: '' })
   }
-  async function start(text?: string) {
+  async function start() {
     if (!available()) return false
     clearCode()
-    typedMessage = text || ''
     const active = (session = new AbortController())
     const live = () => !signal.aborted && !active.signal.aborted
-    publish({ phase: 'preparing', typed: !!text, message: '正在准备语音…' })
+    publish({ phase: 'preparing', typed: false, message: '正在准备语音…' })
     try {
       const { vad, wake, echo, word } = core.readSettings()
       publish({ vad, wake, echo, word })
@@ -141,10 +141,9 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
         end(issue.message)
         return false
       }
-      if (!text)
-        await core.prepareVoice(active.signal, (message) => {
-          if (live()) publish({ message })
-        })
+      await core.prepareVoice(active.signal, (message) => {
+        if (live()) publish({ message })
+      })
       if (!live()) return false
       core.observe((m) => {
         if (live())
@@ -152,6 +151,9 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
       }, active.signal)
       if (!live()) return false
       call = core.callCurrent({
+        unreadReports: (unreadReports) => {
+          if (live()) publish({ unreadReports })
+        },
         taskChanged: (taskRunning) => {
           if (live()) publish({ taskRunning })
         },
@@ -166,7 +168,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
           if (live()) beginTurn()
         },
         caption: (who, text) => {
-          if (!live() || (state.typed && who === 'child')) return
+          if (!live()) return
           const key = who === 'child' ? 'userText' : 'assistantText'
           const before = state[key]
           publish({ [key]: (text.startsWith(before) ? text : before + text).slice(-4096) })
@@ -175,28 +177,13 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
           if (live()) end(activation ? '请先打开「小智设备」完成设备绑定。' : message)
         },
       })
-      await call.start(text ? 'text' : 'voice')
+      await call.start('voice')
       if (!live()) return false
-      if (text) return submit(call, text)
       return true
     } catch (error) {
       if (live()) end(core.message(error) || '通话未能启动，请检查设备和麦克风。')
       return false
     }
-  }
-
-  async function submit(link: NonNullable<typeof call>, text: string) {
-    typedMessage = text
-    try {
-      if (!document.hidden && (await link.sendText(text))) return true
-    } catch {
-      // The device may already have received the request.
-    }
-    if (link === call) {
-      typedMessage = ''
-      publish({ message: '未确认文字请求，请检查客户端版本和连接。未自动重发。' })
-    }
-    return false
   }
 
   return {
@@ -216,8 +203,8 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
     },
     async send(text) {
       if (signal.aborted || document.hidden || !validDeviceText(text)) return false
-      if (state.phase === 'ready' && call && session) return submit(call, text.trim())
-      return start(text.trim())
+      publish({ message: unsupportedText })
+      return false
     },
     hangup() {
       if (session) end('通话已结束。')

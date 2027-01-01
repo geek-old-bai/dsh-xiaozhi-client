@@ -59,7 +59,7 @@ test('focus follows the DSH main view, never guesses between sessions, and overr
   assert.equal(taskReports.mode(), before)
 })
 
-test('every committed turn is separate, interrupted reads retry, current query is scoped', () => {
+test('unread results remain separate from current status and local inspection never consumes them', () => {
   const r = new McpRegistry(),
     s = source()
   const queue = new TaskReports(r, s.subscribe, () => {})
@@ -69,14 +69,10 @@ test('every committed turn is separate, interrupted reads retry, current query i
   s.emit('other', 4, 'turn/end', { reason: { kind: 'completed' } })
   s.complete('main', 5, '小熊戴上了帽子。')
   assert.match(queue.read(), /帽子/)
-  assert.ok(queue.begin())
-  queue.end()
-  for (const result of [/当前对话.*红苹果/, /后台对话.*蓝色/, /当前对话.*帽子/]) {
-    assert.ok(queue.begin())
-    assert.match(queue.read(), result)
-    queue.end()
-  }
-  assert.equal(queue.pending, false)
+  assert.equal(queue.unread, 3)
+  assert.match(queue.read('unread'), /当前对话.*红苹果/)
+  assert.equal(queue.unread, 3)
+  assert.match(queue.read(), /帽子/)
   queue.close()
   assert.equal(s.active(), false)
   assert.equal(r.get(reportTool), undefined)
@@ -85,6 +81,7 @@ test('every committed turn is separate, interrupted reads retry, current query i
 test('sensitive prompts and results, cancelled turns, and unfinished work never leak through a receipt', () => {
   const s = source()
   const q = new TaskReports(new McpRegistry(), s.subscribe, () => {})
+  q.focus('main', false)
   let seq = 10
   for (const text of [
     '用户密码 abc',
@@ -96,25 +93,19 @@ test('sensitive prompts and results, cancelled turns, and unfinished work never 
   ]) {
     s.complete('main', seq, text)
     seq += 5
-    assert.ok(q.begin())
     assert.match(q.read(), /详情请在电脑/)
-    q.end()
   }
   s.complete('main', seq, '这条回答不应该公开。', '密码在这里')
-  assert.ok(q.begin())
   assert.doesNotMatch(q.read(), /公开/)
-  q.end()
   s.emit('main', seq + 4, 'turn/start')
   s.emit('main', seq + 5, 'assistant/message', { message: { content: '中间结果' } })
-  assert.equal(q.pending, false)
+  assert.equal(q.unread, 7)
   s.emit('main', seq + 6, 'turn/end', { reason: { kind: 'aborted' } })
-  q.begin()
   assert.match(q.read(), /已停止/)
-  q.end()
   q.close()
 })
 
-test('authenticated call registers only on demand, binds MCP readout to the live key and rejects other tools', async (t) => {
+test('only an active MCP query may take a receipt, preserving other chats and failed or cancelled responses', async (t) => {
   const registry = new McpRegistry()
   let writes = 0
   registry.api.registerTool(
@@ -129,11 +120,15 @@ test('authenticated call registers only on demand, binds MCP readout to the live
   t.after(() => life.abort())
   const format = { sampleRate: 24000, frameMs: 60 } as const
   const replies: { result?: { content?: { text: string }[] }; error?: unknown }[] = []
+  let writeFail = false
   const mcp = new DeviceMcp(
     'unit',
     registry,
     format,
-    (data) => replies.push(JSON.parse(data).payload),
+    (data) => {
+      if (writeFail) throw Error('lost')
+      replies.push(JSON.parse(data).payload)
+    },
     () => {},
   )
   const packets: unknown[] = []
@@ -150,7 +145,7 @@ test('authenticated call registers only on demand, binds MCP readout to the live
     () => ({ deviceId: 'fake', clientId: 'unit' }),
     { registry, subscribe: s.subscribe },
   )
-  const key = crypto.randomUUID()
+  let key = crypto.randomUUID()
   async function op(op: string, data: object = {}) {
     const response = await host(
       new Request('http://localhost/api/test', {
@@ -162,7 +157,7 @@ test('authenticated call registers only on demand, binds MCP readout to the live
     if (response.status === 400) return { ok: false, status: 400 }
     return response.json()
   }
-  assert.equal((await op('connect', { target: { kind: 'official' } })).directText, true)
+  assert.equal((await op('connect', { target: { kind: 'official' } })).directText, undefined)
   assert.equal(s.active(), false)
   await op('disconnect')
   assert.equal((await op('connect', { target: { kind: 'official' }, reports: true })).reports, true)
@@ -177,56 +172,93 @@ test('authenticated call registers only on demand, binds MCP readout to the live
   rpc('tools/list')
   s.complete('main', 1, '已修改杯子。')
   s.complete('background', 1, '已添加小熊。')
-  for (const [n, result] of [
-    [1, /当前对话.*杯子/],
-    [2, /后台对话.*小熊/],
-    [3, /当前对话.*杯子/],
+
+  const tick = () => new Promise<void>((r) => setImmediate(r))
+  assert.equal(packets.length, 0)
+  assert.deepEqual(await op('next'), { ok: true, events: [], unreadReports: 2 })
+  for (const invalid of ['reportText', 'text', 'report', 'skipReport', 'reportEnd']) {
+    assert.equal((await op(invalid, { turn: 1 })).status, 400)
+  }
+  assert.equal((await op('text', { turn: 1, text: '现在什么状态？' })).status, 400)
+  const query = (scope?: string) =>
+    rpc('tools/call', { name: reportTool, arguments: scope ? { scope } : {} })
+  const result = () => replies.at(-1)?.result?.content?.[0]?.text ?? ''
+  query('unread')
+  assert.ok(replies.at(-1)?.error)
+  const begin = async (turn: number) => {
+    assert.ok((await op('listen', { turn })).ok)
+    assert.ok((await op('finish', { turn })).ok)
+  }
+  await begin(1)
+  query('unknown')
+  assert.ok(replies.at(-1)?.error)
+  query('unread')
+  turn.receive({
+    type: 'mcp',
+    payload: { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } },
+  })
+  await tick()
+  await op('abort', { turn: 1 })
+  await begin(2)
+  query()
+  await tick()
+  assert.match(result(), /当前对话.*杯子/)
+  assert.equal((await op('next')).unreadReports, 1)
+  await op('abort', { turn: 2 })
+  await begin(3)
+  query()
+  await tick()
+  assert.match(result(), /杯子/)
+  await op('abort', { turn: 3 })
+  const previous = key
+  await op('disconnect', { reconnect: true })
+  s.complete('main', 10, '已画好苹果。')
+  key = crypto.randomUUID()
+  assert.ok(
+    (await op('connect', { target: { kind: 'official' }, reports: true, resume: previous })).reports,
+  )
+  await op('focus', { session: 'main', running: false })
+  rpc('tools/list')
+  for (const [n, pattern] of [
+    [4, /后台对话.*小熊/],
+    [5, /当前对话.*苹果/],
+    [6, /没有未读/],
   ] as const) {
-    if (n === 1) {
-      assert.equal((await op('reportText', { turn: n, text: 'write' })).status, 400)
-      assert.equal((await op('reportText', { turn: n })).ok, true)
-      assert.equal((await op('reportText', { turn: n })).ok, false)
-      assert.equal((await op('text', { turn: n + 1, text: 'write' })).ok, false)
-      assert.match(JSON.stringify(packets), /dsh_task_report/)
-      assert.doesNotMatch(JSON.stringify(packets), /杯子|小熊/)
-    } else if (n === 2) {
-      assert.equal((await op('report', { turn: n })).ok, true)
-      await op('finish', { turn: n })
-    } else {
-      for (const text of ['', '   ', 'x'.repeat(121), 'a\0b', 12]) {
-        assert.equal((await op('text', { turn: n, text })).status, 400)
-      }
-      assert.equal((await op('text', { turn: n, text: '现在什么状态？' })).ok, true)
-      assert.deepEqual(packets.at(-1), {
-        session_id: 'unit',
-        type: 'listen',
-        state: 'detect',
-        text: '现在什么状态？',
-      })
-      assert.equal((await op('text', { turn: n, text: '重复' })).ok, false)
-    }
-    if (n !== 3) {
-      rpc('tools/call', { name: 'write' })
-      assert.ok(replies.at(-1)?.error)
-    }
-    rpc('tools/call', { name: reportTool })
-    await new Promise((resolve) => setImmediate(resolve))
-    assert.match(replies.at(-1)?.result?.content?.[0]?.text ?? '', result)
-    await op(n === 3 ? 'abort' : 'reportEnd', { turn: n })
+    await begin(n)
+    query('unread')
+    await tick()
+    assert.match(result(), pattern)
+    await op('abort', { turn: n })
   }
   assert.equal(writes, 0)
-  assert.equal((await op('report', { turn: 4 })).ok, false)
-  s.complete('main', 11, '没有回复时不能自动重发。')
-  await op('focus', { session: 'main', running: false, locale: 'fr' })
-  assert.equal((await op('reportText', { turn: 4 })).ok, true)
-  assert.match(JSON.stringify(packets.at(-1)), /French/)
-  await op('reportEnd', { turn: 4 })
-  assert.equal((await op('reportText', { turn: 5 })).ok, false)
-  assert.equal(registry.readOnlyTool, undefined)
-  assert.equal(
-    packets.some((p) => p instanceof Uint8Array),
-    false,
+  assert.doesNotMatch(JSON.stringify(packets), /detect|杯子|小熊|苹果/)
+  s.complete('main', 20, '提交未成功。')
+  await begin(7)
+  writeFail = true
+  query('unread')
+  await tick()
+  writeFail = false
+  const check = new DeviceMcp(
+    'unit',
+    registry,
+    format,
+    (data) => replies.push(JSON.parse(data).payload),
+    () => {},
   )
+  check.receive({ payload: { jsonrpc: '2.0', method: 'tools/list', id: ++id } })
+  check.listen()
+  check.finish()
+  check.receive({
+    payload: {
+      jsonrpc: '2.0',
+      method: 'tools/call',
+      id: ++id,
+      params: { name: reportTool, arguments: { scope: 'unread' } },
+    },
+  })
+  await tick()
+  assert.match(result(), /提交未成功/)
+  check.close()
   await op('reportsOff')
   assert.equal(s.active(), false)
   assert.equal(registry.get(reportTool), undefined)

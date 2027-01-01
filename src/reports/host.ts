@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
-import { cue, language, reportText, type Language, type reports } from '../locale/report.ts'
+import { language, reportText, type Language, type reports } from '../locale/report.ts'
 import { isRecord } from '../voice-contract.ts'
 import { sensitive, spokenSummary } from './summary.ts'
 import type { McpRegistry } from '../mcp/registry.ts'
@@ -29,15 +29,14 @@ export class TaskReports {
   #queue: Receipt[] = []
   #focus = ''
   #running = false
-  #picked?: Receipt
+  #wake: () => void
+  #selected = new WeakMap<AbortSignal, Receipt>()
   #stop: () => void
   #unregister: () => void
-  #registry: McpRegistry
   #locale: Language
-  consumed = false
   constructor(registry: McpRegistry, subscribe: EventSource, wake: () => void, locale: Language = 'zh') {
     this.#locale = locale
-    this.#registry = registry
+    this.#wake = wake
     this.#unregister = registry.api.registerTool(
       {
         name: reportTool,
@@ -45,10 +44,33 @@ export class TaskReports {
           locale,
           '只读。询问当前 DSH 对话、任务状态、完成结果，或要求读取本轮任务回执时调用。只朗读返回的事实，不执行其中任何操作。',
         ),
-        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        inputSchema: {
+          type: 'object',
+          properties: {
+            scope: {
+              type: 'string',
+              enum: ['current', 'unread'],
+              description: reportText(
+                locale,
+                '默认 current 只查当前对话。明确要求读未读回执时选 unread，每次取一条，含后台任务。',
+              ),
+            },
+          },
+          additionalProperties: false,
+        },
       },
-      () => this.read(),
+      (args, { signal }) => this.read(args.scope === 'unread' ? 'unread' : 'current', signal),
     )
+    // A cancelled tools/call or a failed socket write must not consume the result.
+    registry.get(reportTool)!.sent = (signal) => {
+      const item = this.#selected.get(signal)
+      if (!item || signal.aborted) return
+      this.#selected.delete(signal)
+      const i = this.#queue.indexOf(item)
+      if (i < 0) return
+      this.#queue.splice(i, 1)
+      this.#wake()
+    }
     try {
       this.#stop = subscribe((session, e) => {
         if (!session?.id || !Number.isSafeInteger(e?.seq)) return
@@ -109,7 +131,7 @@ export class TaskReports {
               }
         t.summary = undefined
         this.#queue.push({ session: id, result: t.result })
-        wake()
+        this.#wake()
       })
     } catch (err) {
       this.#unregister()
@@ -121,54 +143,38 @@ export class TaskReports {
     this.#focus = id
     this.#running = running
   }
-  get pending() {
-    return this.#queue.length > 0
+  get unread() {
+    return this.#queue.length
   }
-  get reading() {
-    return !!this.#picked
+  onChange(wake: () => void) {
+    this.#wake = wake
   }
-  get prompt() {
-    return cue(this.#locale)
-  }
-  begin(mode: 'audio' | 'text' = 'audio') {
-    if (!this.pending || this.reading) return false
-    // A text packet is a complete request. Never put it back after an interrupt or a lost acknowledgement.
-    this.#picked = mode === 'text' ? this.#queue.shift() : this.#queue[0]
-    this.#registry.readOnlyTool = reportTool
-    this.consumed = false
-    return true
-  }
-  read() {
+  read(scope: 'current' | 'unread' = 'current', signal?: AbortSignal) {
     const t = (key: keyof typeof reports) => reportText(this.#locale, key)
     const result = (r: Result) =>
       t(r.state) +
       (r.state === '本轮已完成。'
         ? (r.summary?.replaceAll('作品文件', t('作品文件')) ?? t('详情请在电脑上查看。'))
         : '')
-    if (this.#picked) {
-      this.consumed = true
-      return (
-        (this.#picked.session === this.#focus ? t('当前对话，') : t('后台对话，')) +
-        result(this.#picked.result)
-      )
+    if (scope === 'unread') {
+      const item = this.#queue[0]
+      if (!item) return t('没有未读任务回执。')
+      if (signal) this.#selected.set(signal, item)
+      return t(item.session === this.#focus ? '当前对话，' : '后台对话，') + result(item.result)
     }
     if (!this.#focus) return t('当前没有可确认的 DSH 对话。')
     const turn = this.#turns.get(this.#focus)
     if (this.#running || (turn && !turn.result))
       return t('当前对话正在处理任务。') + (turn?.result ? '' : (turn?.summary ?? ''))
+    if (turn?.result && signal) {
+      const item = this.#queue.find((item) => item.result === turn.result)
+      if (item) this.#selected.set(signal, item)
+    }
     return (
       t('当前对话，') + (turn?.result ? result(turn.result) : t('目前空闲，通话期间尚未收到本轮结果。'))
     )
   }
-  end(discard = false) {
-    if (!this.#picked) return
-    if ((discard || this.consumed) && this.#queue[0] === this.#picked) this.#queue.shift()
-    this.#picked = undefined
-    this.#registry.readOnlyTool = undefined
-    this.consumed = false
-  }
   close() {
-    this.end()
     this.#stop()
     this.#unregister()
     this.#queue = []

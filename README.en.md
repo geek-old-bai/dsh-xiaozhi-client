@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.1</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.2</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 ![A UI plugin handles calls. A project plugin registers MCP tools. The client connects to Xiaozhi, processes audio and routes tool calls.](docs/assets/client-overview.en.svg)
 
-> **Where is the call button?** Open **小智客户端** in the DSH sidebar. Select **小智官方** to type or start a voice call. **小智设备** handles activation and OTA checks. Skydive adds **DSH 助手** in the same panel. Installing the client never starts a call or opens the microphone.
+> **Where is the call button?** Open **小智客户端** in the DSH sidebar. Select **小智官方** to start a voice call. **小智设备** handles activation and OTA checks. Skydive adds **DSH 助手** in the same panel. Installing the client never starts a call or opens the microphone.
 
 ## What you can build
 
@@ -64,7 +64,7 @@ Speech models download on demand. Wake detection runs locally. Official calls re
 | Install directly from Git on desktop | [Paste a Git URL](#git-url) |
 | Develop or track updates | [Clone](#clone) → [Build and check](#build) |
 
-Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.1. Commands below use Windows PowerShell.
+Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.2. Commands below use Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -100,7 +100,7 @@ pnpm check
 The following output means the build and all four local endpoint checks passed. The final command prints the folder path to use on desktop.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.1 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.2 · 4/4 本地接口通过
 ```
 
 The check runs in a separate process without opening the microphone, downloading models or contacting Xiaozhi. To verify the service in a running DSH window, see [Voice integration](#voice).
@@ -327,7 +327,7 @@ Queued reports use the active language when read. The filtered excerpt stays in 
 <details>
 <summary><b>Why can I check device status but not DSH tasks?</b></summary>
 
-During an official call, each completed turn across all conversations, including background tasks, queues a filtered short summary by default. A fixed text request asks Xiaozhi to read it. Typed messages and reports use listen/detect, documented for wake notifications. Support depends on the server. Missing replies trigger a notice without system speech or automatic retries. Disable this in 小智设备 → 官方 OTA. The official service may keep a record.
+Typing creates a local draft. The public device protocol only documents listen/detect for wake events. The client never sends drafts or synthesizes them. Filtered DSH receipts stay in memory for the call. Xiaozhi can call dsh_task_report with scope current for the selected conversation or unread to fetch one pending result, including background tasks. Hanging up or disabling the option in Device → Official OTA clears results. The service may retain tool responses.
 
 </details>
 

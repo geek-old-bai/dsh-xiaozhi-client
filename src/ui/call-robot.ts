@@ -146,16 +146,23 @@ function mountRobot(panel: PanelContext, open?: () => void) {
     bot.dataset.xzBot = mode
     const text = locale.text
     const message = text('小智官方') + ' · ' + text(label)
-    const active = text('DSH 任务进行中')
-    handle.title = message + (state.taskRunning ? ' · ' + active : '')
+    const unread = state.unreadReports ?? 0
+    const active = [
+      state.taskRunning ? text('DSH 任务进行中') : '',
+      unread ? text('DSH 未读回执') + ' ' + unread : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    handle.title = message + (active ? ' · ' + active : '')
     handle.setAttribute('aria-label', handle.title)
     if (handle.dataset.text !== String(state.typed)) {
       handle.dataset.text = String(state.typed)
       handle.querySelector('span')!.innerHTML = icon(state.typed ? 'keyboard' : 'mic', 13)
     }
-    task.hidden = !state.taskRunning || !menu.hidden
-    detail.hidden = !state.taskRunning
-    detail.textContent = task.textContent = active
+    task.hidden = !active || !menu.hidden
+    detail.hidden = !active
+    task.textContent = unread ? text('DSH 未读回执') + ' ' + unread : active
+    detail.textContent = active + (unread ? ' · ' + text('可说“请读取下一条未读任务回执”。') : '')
     status.textContent = message
     button('open').textContent = text('小智客户端')
     button('end').textContent = text('断开')
@@ -182,7 +189,14 @@ export function callRobot(panel: PanelContext, open?: () => void) {
   let enabled = true
   let last = ''
   function sync(state: Readonly<PanelState>) {
-    const key = [state.phase, state.typed, state.armed, state.taskRunning, enabled].join()
+    const key = [
+      state.phase,
+      state.typed,
+      state.armed,
+      state.taskRunning,
+      state.unreadReports,
+      enabled,
+    ].join()
     if (last === key) return
     last = key
     if (!enabled || state.phase === 'idle') {

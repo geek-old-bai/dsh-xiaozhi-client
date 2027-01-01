@@ -31,6 +31,7 @@ const template = `<style>${base}${chat}${theme}${standalone}
 :host{display:block;width:100%;height:100%;min-height:0}
 #chatPanel [hidden],.desk [hidden]{display:none!important}
 #chatPanel .chatTools:empty{display:none}
+#chatReceipts{margin:6px 0;padding:8px 12px;background:var(--soft);color:var(--fg);font-size:13px;border-radius:10px}
 </style>
 <section class="desk" data-stage="ready" data-ready="true" data-view="default" data-skin="dsh" data-chat="xiaozhi" aria-label="小智客户端">
 <div class="wrap">
@@ -71,7 +72,7 @@ export function defaultPanel(
       privacy.textContent =
         locale.text(original ?? '') +
         (core.taskReports.mode() === 'client'
-          ? ' ' + locale.text('通话时共享所有 DSH 对话的脱敏回执，可在「小智设备 → 官方 OTA」关闭。')
+          ? ' ' + locale.text('回执仅在小智调用工具查询时发送，可在「小智设备 → 官方 OTA」关闭。')
           : '')
   }
   sync()
@@ -134,30 +135,19 @@ export function defaultPanel(
   messages.hidden = hidden.has('transcript')
   function count() {
     el('#chatCount').textContent = input.value.length + ' / 120'
-    send.disabled = input.disabled || !input.value.trim()
+    send.disabled = true
   }
   input.oninput = count
-  input.onkeydown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !send.disabled) {
-      e.preventDefault()
-      form.requestSubmit()
-    }
-  }
-  form.onsubmit = (e) => {
-    e.preventDefault()
-    const value = input.value
-    if (!send.disabled)
-      void panel.send(value).then((ok) => {
-        if (ok && !signal.aborted && input.value === value) {
-          input.value = ''
-          count()
-        }
-      })
-  }
+  // The public device protocol exposes a wake-word notification, not a chat frame.
+  form.onsubmit = (e) => e.preventDefault()
   for (const text of ['陪我练习英语口语', '讲一个关于星星的故事', '给我安排今天的学习']) {
     const b = document.createElement('button')
     b.textContent = text
     b.onclick = () => {
+      if (input.value.trim()) {
+        input.focus()
+        return
+      }
       input.value = locale.text(text)
       count()
       input.focus()
@@ -169,6 +159,8 @@ export function defaultPanel(
     const idle = s.phase === 'idle',
       busy = s.binding === 'checking'
     desk.dataset.cloud = idle ? 'off' : s.phase
+    el('#chatReceipts').hidden = !s.unreadReports
+    el('#chatReceipts b').textContent = String(s.unreadReports ?? 0)
     el('#chatStatus').textContent =
       s.typed && s.phase === 'ready'
         ? '文字会话'

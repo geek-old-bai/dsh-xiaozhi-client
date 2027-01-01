@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.1</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.2</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 ![La interfaz controla las llamadas y el complemento del proyecto registra las herramientas MCP. El cliente conecta con Xiaozhi, procesa el audio y dirige las llamadas a herramientas.](docs/assets/client-overview.es.svg)
 
-> **¿Dónde está el botón de llamada?** Abre **小智客户端** en la barra lateral de DSH. En **小智官方** puedes escribir o iniciar una llamada. Usa **小智设备** para la activación y las pruebas OTA. Skydive añade **DSH 助手** al mismo panel. La instalación no inicia llamadas ni activa el micrófono.
+> **¿Dónde está el botón de llamada?** Abre **小智客户端** en la barra lateral de DSH. En **小智官方** puedes iniciar una llamada. Usa **小智设备** para la activación y las pruebas OTA. Skydive añade **DSH 助手** al mismo panel. La instalación no inicia llamadas ni activa el micrófono.
 
 ## Funciones
 
@@ -54,7 +54,7 @@ Los modelos se descargan cuando hacen falta. La frase se detecta localmente. Las
 | Instalar desde Git en el escritorio | [Pegar la URL de Git](#git-url) |
 | Desarrollar o actualizar | [Clonar](#clone) → [Compilar y comprobar](#build) |
 
-El escritorio y la web usan los perfiles `desktop` y `web` respectivamente. Habilita una sola copia por perfil. Si usas una versión personalizada, prueba en otro perfil y comprueba que tu interfaz admita la versión 0.6.1. Los comandos usan Windows PowerShell.
+El escritorio y la web usan los perfiles `desktop` y `web` respectivamente. Habilita una sola copia por perfil. Si usas una versión personalizada, prueba en otro perfil y comprueba que tu interfaz admita la versión 0.6.2. Los comandos usan Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -90,7 +90,7 @@ pnpm check
 Esta salida indica que la compilación y las cuatro comprobaciones locales se completaron correctamente. El último comando imprime la ruta para instalar en el escritorio.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.1 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.2 · 4/4 本地接口通过
 ```
 
 La comprobación se ejecuta en otro proceso sin activar el micrófono, descargar modelos ni contactar con Xiaozhi. Para comprobar la ventana abierta de DSH, consulta [Integración de voz](#voice).
@@ -309,7 +309,7 @@ export function apply(ctx: {
 <details>
 <summary><b>¿Por qué puedo consultar el dispositivo pero no las tareas de DSH?</b></summary>
 
-Durante la llamada oficial se solicita por texto la lectura de un resumen filtrado de cada turno de todas las conversaciones, incluidas las de segundo plano. Se puede desactivar en 小智设备 → 官方 OTA. El servicio puede guardar registros.
+El texto queda como borrador local, sin envío ni síntesis. Durante la llamada, los resúmenes se comparten solo en respuesta a consultas MCP. Los resultados no leídos incluyen tareas en segundo plano. Colgar o desactivar en 小智设备 → 官方 OTA borra la cola. El servicio puede guardar las respuestas.
 
 </details>
 

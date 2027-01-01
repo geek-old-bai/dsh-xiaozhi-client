@@ -103,35 +103,25 @@ export const reports = {
     'Sem atividade. Ainda não há resultados nesta chamada.',
     '대기 중입니다. 통화 중에 받은 결과가 없습니다.',
   ],
-  '小智已播报任务回执。': [
-    'Xiaozhi played the task update.',
-    '結果を読み上げました。',
-    'Xiaozhi leyó el resultado.',
-    'Xiaozhi a lu le résultat.',
-    'Xiaozhi hat das Ergebnis vorgelesen.',
-    'Сяочжи озвучил результат.',
-    'Xiaozhi leu o resultado.',
-    '샤오즈가 결과를 읽었습니다.',
+  '没有未读任务回执。': [
+    'No unread task receipts.',
+    '未読の結果はありません。',
+    'No hay resultados pendientes.',
+    'Aucun résultat non lu.',
+    'Keine ungelesenen Ergebnisse.',
+    'Непрочитанных результатов нет.',
+    'Nenhum resultado pendente.',
+    '읽지 않은 결과가 없습니다.',
   ],
-  '小智已读取回执，未收到语音。': [
-    'Update retrieved, but no audio received.',
-    '結果を取得しましたが、音声が届きませんでした。',
-    'Se obtuvo el resultado sin audio.',
-    'Résultat reçu sans audio.',
-    'Ergebnis abgerufen, kein Audio empfangen.',
-    'Результат получен без звука.',
-    'Resultado recebido sem áudio.',
-    '결과를 받았지만 음성이 없습니다.',
-  ],
-  '小智未读取回执，请在 DSH 查看结果。': [
-    'Update unavailable. Check DSH for the result.',
-    '結果を取得できません。DSH で確認してください。',
-    'Consulta el resultado en DSH.',
-    'Consultez le résultat dans DSH.',
-    'Ergebnis bitte in DSH prüfen.',
-    'Проверьте результат в DSH.',
-    'Confira o resultado no DSH.',
-    'DSH에서 결과를 확인하세요.',
+  '默认 current 只查当前对话。明确要求读未读回执时选 unread，每次取一条，含后台任务。': [
+    'Default current only checks this chat. Use unread only for an explicit request for unread results, one at a time, including background tasks.',
+    'current は現在の会話のみ。未読の結果を求められた場合のみ unread でバックグラウンドを含めて一件取得。',
+    'current solo consulta el chat actual. Usa unread solo si se piden resultados no leídos, uno a uno, incluidos los de fondo.',
+    'current pour ce chat. unread uniquement sur demande de résultats non lus, un à la fois, tâches de fond incluses.',
+    'current für diesen Chat. unread nur auf ausdrückliche Nachfrage nach ungelesenen Ergebnissen, einzeln inklusive Hintergrundaufgaben.',
+    'current для этого чата. unread только по запросу непрочитанных результатов, по одному, включая фоновые задачи.',
+    'current para esta conversa. unread apenas ao pedir resultados não lidos, um por vez, incluindo tarefas em segundo plano.',
+    'current는 현재 대화만 조회합니다. 읽지 않은 결과 요청에만 unread로 백그라운드 작업도 한 건씩 조회하세요.',
   ],
   作品文件: [
     'the output file',
@@ -159,17 +149,6 @@ export const reports = {
 export const locales = ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt', 'ko'] as const
 export type Language = (typeof locales)[number]
 export type Dictionary = Readonly<Record<string, readonly string[]>>
-const languageNames = [
-  'Chinese',
-  'English',
-  'Japanese',
-  'Spanish',
-  'French',
-  'German',
-  'Russian',
-  'Portuguese',
-  'Korean',
-]
 export function language(id: unknown): Language {
   const short = typeof id === 'string' ? id.toLowerCase().split(/[-_]/)[0] : 'zh'
   return locales.find((l) => l === short) ?? 'en'
@@ -181,11 +160,4 @@ export function lookup(locale: Language, table: Dictionary, key: string) {
 }
 export function reportText(locale: Language, key: keyof typeof reports) {
   return lookup(locale, reports, key)
-}
-export function cue(locale: Language) {
-  return locale === 'zh'
-    ? '请调用任务回执工具 dsh_task_report，只朗读本轮任务回执，不要执行操作。'
-    : 'Call dsh_task_report. Read only this task result in ' +
-        languageNames[locales.indexOf(locale)] +
-        '. Do not take action.'
 }

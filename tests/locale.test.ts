@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { current, followLocale, subscribe } from '../src/locale/current.ts'
 import { locale } from '../src/locale/view.ts'
-import { language, cue, locales, reportText, reports } from '../src/locale/report.ts'
+import { language, locales, reportText, reports } from '../src/locale/report.ts'
 import { labels } from '../src/locale/labels.ts'
 import { TaskReports, type EventSource } from '../src/reports/host.ts'
 import { McpRegistry } from '../src/mcp/registry.ts'
@@ -51,10 +51,6 @@ test('all primary labels, status and spoken instructions have a translation', ()
       key,
     )
   }
-  for (const id of locales) {
-    assert.match(cue(id), /dsh_task_report/)
-    assert.ok(cue(id).length <= 120)
-  }
 })
 test('queued background receipts and live status follow language at read time, without replay or leaking sensitive text', () => {
   let emit!: Parameters<EventSource>[0]
@@ -67,7 +63,7 @@ test('queued background receipts and live status follow language at read time, w
     () => {},
   )
   q.focus('a', false, 'zh')
-  for (const id of ['a', 'b']) {
+  for (const id of ['b', 'a']) {
     emit({ id }, { type: 'turn/start', seq: 1, data: {} })
     emit(
       { id },
@@ -81,7 +77,7 @@ test('queued background receipts and live status follow language at read time, w
     )
     emit({ id }, { type: 'turn/end', seq: 3, data: { reason: { kind: 'completed' } } })
   }
-  assert.ok(q.begin())
+  assert.equal(q.unread, 2)
   for (const lang of locales) {
     q.focus('a', false, lang)
     assert.equal(
@@ -89,18 +85,16 @@ test('queued background receipts and live status follow language at read time, w
       reportText(lang, '当前对话，') + reportText(lang, '本轮已完成。') + '小熊抱着苹果。',
     )
   }
-  q.end()
+
   q.focus('a', true, 'fr-FR')
   assert.equal(q.read(), reportText('fr', '当前对话正在处理任务。'))
-  assert.ok(q.begin())
   assert.equal(
-    q.read(),
+    q.read('unread'),
     reportText('fr', '后台对话，') +
       reportText('fr', '本轮已完成。') +
       reportText('fr', '详情请在电脑上查看。'),
   )
-  q.end()
-  assert.equal(q.pending, false)
+  assert.equal(q.unread, 2)
   q.close()
 })
 test('sensitive information in supported locales suppresses the entire excerpt', () => {

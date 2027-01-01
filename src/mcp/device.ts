@@ -156,7 +156,6 @@ export class DeviceMcp {
     if (method !== 'tools/call') return this.#error(id, -32601, 'Method not found')
     const { name, arguments: args = {} } = params
     if (typeof name !== 'string' || this.#pending.has(id)) return invalid()
-    if (this.#registry.readOnlyTool && this.#registry.readOnlyTool !== name) return invalid()
     if (name === deviceStatus.name) {
       if (!parseArguments(deviceStatus, args)) return invalid()
       const { sampleRate, frameMs } = this.#format
@@ -186,9 +185,16 @@ export class DeviceMcp {
       clearTimeout(timeout)
       signal.removeEventListener('abort', stop)
       try {
-        if (typeof value === 'string' && value.trim() && value.length <= 2048 && !signal.aborted)
+        if (
+          typeof value === 'string' &&
+          value.trim() &&
+          value.length <= 2048 &&
+          !signal.aborted &&
+          !this.#closed
+        ) {
           this.#result(id, newer, value)
-        else this.#result(id, newer, 'Tool unavailable', true)
+          entry.sent?.(signal)
+        } else this.#result(id, newer, 'Tool unavailable', true)
       } catch {
         this.close()
       }

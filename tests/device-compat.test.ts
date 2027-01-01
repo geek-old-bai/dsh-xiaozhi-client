@@ -77,7 +77,7 @@ for (const mode of ['legacy', 'speech-only', 'new', 'denied', 'invalid', 'networ
     assert.equal(result.ok, success)
     assert.equal(dials, success ? 1 : 0)
     assert.equal(connections.length, mode === 'legacy' || mode === 'invalid' ? 2 : 1)
-    assert.equal(port.reporting, mode === 'new')
+    assert.equal(port.reporting, mode === 'new' || mode === 'speech-only')
     assert.equal(connections[0].reports, mode === 'off' ? undefined : true)
     if (mode === 'invalid') assert.match(result.message ?? '', /400 · connect/)
     if (mode === 'legacy') {
@@ -93,7 +93,7 @@ for (const mode of ['legacy', 'speech-only', 'new', 'denied', 'invalid', 'networ
       )
       assert.equal(
         ops.some((o) => o.op === 'reportsOff'),
-        mode === 'speech-only',
+        false,
       )
     }
     assert.ok(!ops.some((o) => ['listen', 'opus', 'report'].includes(String(o.op))))

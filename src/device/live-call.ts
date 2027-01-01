@@ -5,7 +5,7 @@
 import { recordCall, type CallReason } from '../call-history.ts'
 import type { CallWindow, ComputerActivity } from '../call-window.ts'
 import { followFocus, running } from '../reports/client.ts'
-import { DevicePort } from './port.ts'
+import { DevicePort, unsupportedText } from './port.ts'
 import { Downlink, Uplink } from '../audio/codec.ts'
 import type { VoiceGate, VoiceSessionHooks } from '../audio/gate.ts'
 import type { AudioFormat } from './session.ts'
@@ -15,6 +15,7 @@ import { AudioSetupError } from '../audio/settings.ts'
 export type CallPhase = 'connecting' | 'permission' | 'ready' | 'hearing' | 'waiting' | 'speaking'
 export type CallEvents = {
   taskChanged?(active: boolean): void
+  unreadReports?(count: number): void
   reportNotice?(text: string): void
   live(): boolean
   interrupted?(): void
@@ -108,16 +109,8 @@ export class OfficialCall {
       if (this.#port === port) this.#receive(event)
     })
     port.configureReports({
-      ready: () =>
-        this.#port === port &&
-        this.#valid() &&
-        this.#phase === 'ready' &&
-        !this.#localReading &&
-        !this.#recovering,
-      playback: () => this.#gate?.playback,
-      state: (phase) => {
-        if (phase === 'ready' && this.#phase !== 'waiting' && this.#phase !== 'speaking') return
-        if (this.#port === port && this.#valid()) this.#state(phase)
+      unread: (count) => {
+        if (this.#port === port && this.#valid()) this.#events.unreadReports?.(count)
       },
       message: (text) => {
         if (this.#port === port && this.#valid()) this.#events.reportNotice?.(text)
@@ -151,11 +144,6 @@ export class OfficialCall {
     const token = this.#epoch
     this.#timeout = setTimeout(() => {
       if (this.closed || this.#epoch !== token || this.#phase !== phase) return
-      if (this.#textPending && (phase === 'waiting' || phase === 'speaking')) {
-        this.#interrupt(false, false)
-        this.#events.reportNotice?.('未收到小智的完整语音回复，未自动重发。')
-        return
-      }
       if (
         (phase === 'waiting' || phase === 'speaking') &&
         this.#valid() &&
@@ -178,7 +166,6 @@ export class OfficialCall {
   }
   #reset() {
     this.#epoch++
-    this.#textPending = false
     this.#finishAck = undefined
     this.#encoder?.close()
     this.#encoder = undefined
@@ -241,26 +228,9 @@ export class OfficialCall {
       this.close('小智通话中断，请检查网络后再拨。', false, 'transport')
   }
   #textOnly = false
-  #textPending = false
-  async sendText(text: string) {
-    if (
-      !this.#valid() ||
-      this.#phase !== 'ready' ||
-      this.#recovering ||
-      this.#localReading ||
-      document.hidden ||
-      !this.#port.canSendText
-    )
-      return false
-    this.#reset()
-    const token = this.#epoch
-    this.#textPending = true
-    this.#events.begin()
-    this.#state('waiting')
-    const ack = (this.#finishAck = this.#port.sendText(text))
-    const result = await ack
-    if (!result.ok && this.#valid(token)) this.#interrupt(false, false)
-    return result.ok
+  async sendText(_text: string) {
+    if (this.#valid()) this.#events.reportNotice?.(unsupportedText)
+    return false
   }
   async sendPcm(pcm: Int16Array) {
     if (
@@ -417,12 +387,10 @@ export class OfficialCall {
       if (!this.#valid(token)) return
       await this.#player?.drain()
       if (!this.#valid(token)) return
-      const missing = this.#textPending && !this.#player?.audible
       this.#port.drained()
       this.#interrupted = false
       this.#reset()
       this.#state('ready')
-      if (missing) this.#events.reportNotice?.('未收到小智的完整语音回复，未自动重发。')
     } catch {
       this.#error(token)
     }
@@ -431,7 +399,6 @@ export class OfficialCall {
    * DSH binding. Never retry an utterance, a tool reply or a readout. */
   async #recover(reason: 'socket' | 'bridge') {
     const previous = this.#port
-    const awaitingReply = this.#textPending || previous.readingReport
     this.#lastRecovery = performance.now()
     this.#recovering = true
     recordCall(reason)
@@ -443,12 +410,12 @@ export class OfficialCall {
     this.#gate?.reset()
     const token = this.#epoch
     try {
-      await previous.disconnect()
+      await previous.disconnect(true)
       // Let the old host release its exclusive device lease.
       await new Promise<void>((done) => setTimeout(done, 600))
       if (!this.#valid(token)) return this.close()
       const next = (this.#port = this.#newPort())
-      const result = await next.connect({ kind: 'official' })
+      const result = await next.connect({ kind: 'official' }, previous)
       if (!this.#valid(token)) return this.close()
       if (!result.ok || !this.#format || next.closed)
         return this.close(
@@ -459,7 +426,6 @@ export class OfficialCall {
       this.#recovering = false
       recordCall('restored')
       this.#state('ready', true)
-      if (awaitingReply) this.#events.reportNotice?.('未收到小智的完整语音回复，未自动重发。')
     } catch {
       this.close('无法恢复语音，请重新连接。', false, 'reconnectFailed')
     }
@@ -494,7 +460,6 @@ export class OfficialCall {
     const token = this.#epoch
     try {
       if (event.type === 'caption') {
-        if (this.#textPending && event.speaker === 'child') return
         const text = event.text.trim()
         if (!text) return
         this.#events.caption(event.speaker, text)

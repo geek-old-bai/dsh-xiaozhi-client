@@ -42,8 +42,8 @@ const index = {
       title: { zh: '小智客户端', en: 'Xiaozhi Client' },
       author: pkg.author,
       description: {
-        zh: '语音与文字对话、离线唤醒和 DSH 任务回执。',
-        en: 'Voice and text chat, offline wake words and DSH task reports.',
+        zh: '语音对话、离线唤醒和 DSH 任务回执查询。',
+        en: 'Voice calls, offline wake words and DSH task queries.',
       },
       homepage: repository,
       repository: { url: repository },

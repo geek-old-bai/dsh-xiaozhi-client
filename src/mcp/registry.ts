@@ -12,7 +12,12 @@ export const deviceStatus: McpTool = {
 }
 
 type Field = McpTool['inputSchema']['properties'][string]
-type Entry = { tool: McpTool; handler: McpHandler; lifetime: AbortController }
+type Entry = {
+  sent?: (signal: AbortSignal) => void
+  tool: McpTool
+  handler: McpHandler
+  lifetime: AbortController
+}
 const validName = (name: string) =>
   /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(name) &&
   !Object.hasOwn(Object.prototype, name) &&
@@ -91,8 +96,6 @@ export function parseArguments(tool: McpTool, args: unknown) {
 
 /** One registry per DSH host. Only the registration facade is provided to plugins. */
 export class McpRegistry {
-  /** Only the connection owner may restrict a synthetic readout turn. */
-  readOnlyTool?: string
   #tools = new Map<string, Entry>()
   #closed = false
   constructor(lifetime?: AbortSignal) {

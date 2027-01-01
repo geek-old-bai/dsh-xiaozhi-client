@@ -10,6 +10,7 @@ import { chatBody } from '../src/ui/chat/shell.ts'
 
 function fixture() {
   const life = new AbortController()
+  let eventsRef: Parameters<XiaozhiService['callCurrent']>[0] | undefined
   let taskChanged: ((value: boolean) => void) | undefined
   const ops: string[] = []
   let settings = { word: '你好小智', wake: 'sherpa', vad: 'silero', echo: 'aec3' }
@@ -27,6 +28,7 @@ function fixture() {
     },
     observe: () => {},
     callCurrent(events: Parameters<XiaozhiService['callCurrent']>[0]) {
+      eventsRef = events
       taskChanged = events.taskChanged
       return {
         async start(mode: string) {
@@ -47,7 +49,7 @@ function fixture() {
     },
   }
   const panel = controller(core as unknown as XiaozhiService, life.signal)
-  return { panel, life, ops, task: (running: boolean) => taskChanged?.(running) }
+  return { panel, life, ops, events: () => eventsRef!, task: (running: boolean) => taskChanged?.(running) }
 }
 
 test('任务标记只属于本次通话，挂断后忽略旧回调', async () => {
@@ -72,42 +74,40 @@ test('official chat shell has one composer, with no project actions by default',
   assert.equal(extension.match(/id="chatForm"/g)?.length, 1)
 })
 
-test('text uses one connection, keeps recent turns and never opens capture', async (t) => {
-  const { panel, life, ops } = fixture()
-  const doc = { hidden: false }
-  Object.defineProperty(globalThis, 'document', { value: doc, configurable: true })
-  t.after(() => {
-    life.abort()
-    Reflect.deleteProperty(globalThis, 'document')
-  })
-  assert.equal(await panel.send(' '), false)
-  assert.equal(await panel.send('字'.repeat(121)), false)
-  for (let i = 0; i < 24; i++) assert.equal(await panel.send('消息' + i), true)
-  assert.deepEqual(ops, ['text'])
-  assert.equal(panel.snapshot().history.length, 19)
-  assert.equal(panel.snapshot().userText, '消息23')
-  assert.equal(panel.snapshot().assistantText, '收到')
-  doc.hidden = true
-  assert.equal(await panel.send('隐藏'), false)
-  panel.clearHistory()
-  assert.equal(panel.snapshot().userText, '')
-  assert.equal(panel.snapshot().history.length, 0)
-  panel.hangup()
-  assert.deepEqual(ops, ['text', 'close'])
-})
-
-test('a connected voice session accepts text without a second call or TTS', async (t) => {
+test('unsupported typing cannot dial, open a microphone or submit during a call', async (t) => {
   const { panel, life, ops } = fixture()
   Object.defineProperty(globalThis, 'document', { value: { hidden: false }, configurable: true })
   t.after(() => {
     life.abort()
     Reflect.deleteProperty(globalThis, 'document')
   })
+  assert.equal(await panel.send('消息1'), false)
+  assert.match(panel.snapshot().message, /暂不支持/)
+  assert.deepEqual(ops, [])
   await panel.start()
-  assert.equal(await panel.send('消息1'), true)
-  assert.equal(panel.snapshot().typed, false)
-  assert.equal(panel.snapshot().userText, '消息1')
+  assert.equal(await panel.send('消息2'), false)
   assert.deepEqual(ops, ['prepare', 'voice'])
+  assert.equal(panel.snapshot().phase, 'ready')
+  assert.equal(panel.snapshot().userText, '')
+})
+test('voice history and unread count stay separate and are cleared on their own boundaries', async () => {
+  const { panel, life, events } = fixture()
+  await panel.start()
+  events().unreadReports?.(2)
+  for (let i = 0; i < 24; i++) {
+    events().begin()
+    events().caption('child', '消息' + i)
+    events().caption('device', '收到')
+  }
+  assert.equal(panel.snapshot().history.length, 19)
+  assert.equal(panel.snapshot().userText, '消息23')
+  panel.clearHistory()
+  assert.equal(panel.snapshot().assistantText, '')
+  assert.equal(panel.snapshot().unreadReports, 2)
+  panel.hangup()
+  events().unreadReports?.(3)
+  assert.equal(panel.snapshot().unreadReports, 0)
+  life.abort()
 })
 
 test('activation is transient and an unloaded panel cannot reopen capture', async () => {

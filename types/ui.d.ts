@@ -30,6 +30,8 @@ export interface PanelState extends VoiceOptions {
   typed: boolean
   /** Local activity flag. Independent of sharing task reports. */
   taskRunning?: boolean
+  /** Number only. Receipt text stays on the host until a read-only MCP query. */
+  unreadReports?: number
   armed: boolean
   word: string
   message: string
@@ -46,6 +48,7 @@ export interface PanelContext {
   snapshot(): Readonly<PanelState>
   subscribe(listener: (state: Readonly<PanelState>) => void): () => void
   start(): Promise<void>
+  /** Returns false without dialing when the official protocol has no text input. */
   send(text: string): Promise<boolean>
   hangup(): void
   clearHistory(): void

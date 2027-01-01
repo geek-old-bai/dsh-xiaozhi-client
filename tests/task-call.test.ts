@@ -24,6 +24,7 @@ async function connected(t: TestContext, reports = false) {
   mock('window', window)
   mock('document', { hidden: false })
   mock('location', new URL('dsh-app://app/'))
+  const counts: number[] = []
   const taskStates: boolean[] = []
   const notices: string[] = []
   const ops: string[] = [],
@@ -43,7 +44,7 @@ async function connected(t: TestContext, reports = false) {
     if (op === 'connect')
       return Response.json({
         ok: !reject,
-        directText: true,
+        directText: true, // even a legacy client flag is not a server capability
         reports,
         status: {
           type: 'state',
@@ -62,6 +63,7 @@ async function connected(t: TestContext, reports = false) {
     },
     {
       live: () => live,
+      unreadReports: (n) => counts.push(n),
       taskChanged: (value) => taskStates.push(value),
       reportNotice: (message) => notices.push(message),
       state: (p) => phases.push(p),
@@ -84,8 +86,9 @@ async function connected(t: TestContext, reports = false) {
     phases,
     notices,
     taskStates,
+    counts,
     pending: async () => {
-      respond(Response.json({ ok: true, pendingReport: true, events: [] }))
+      respond(Response.json({ ok: true, unreadReports: 2, events: [] }))
       await flush()
     },
     event,
@@ -101,43 +104,24 @@ async function connected(t: TestContext, reports = false) {
   }
 }
 
-test('通话中打字只发送一次文字，超时提示后仍可手动发送下一条', async (t) => {
+test('通话中不把文字当唤醒词，也不合成或发起额外请求', async (t) => {
   const f = await connected(t)
-  assert.ok(await f.call.sendText('你好'))
-  assert.equal(await f.call.sendText('重复提交'), false)
-  t.mock.timers.tick(28000)
-  await flush()
-  assert.deepEqual(f.ops, ['connect', 'text', 'abort'])
-  assert.match(f.notices.at(-1) ?? '', /未自动重发/)
+  assert.equal(await f.call.sendText('你好'), false)
+  assert.deepEqual(f.ops, ['connect'])
+  assert.match(f.notices.at(-1) ?? '', /暂不支持/)
   assert.equal(f.phases.at(-1), 'ready')
-  assert.ok(await f.call.sendText('新的问题'))
-  assert.deepEqual(f.ops, ['connect', 'text', 'abort', 'text'])
 })
-
-test('发出文字后掉线，恢复连接时提示且不重发', async (t) => {
-  const f = await connected(t)
-  assert.ok(await f.call.sendText('现在什么状态'))
-  await f.drop()
-  t.mock.timers.tick(600)
-  await flush()
-  assert.equal(f.phases.at(-1), 'ready')
-  assert.deepEqual(f.ops, ['connect', 'text', 'disconnect', 'connect'])
-  assert.match(f.notices.at(-1) ?? '', /未自动重发/)
-})
-
-test('回执没有得到官方响应时只提示，不回退到合成语音或重发', async (t) => {
+test('未读回执只更新本地计数，空闲时不发唤醒、语音或合成请求', async (t) => {
   const f = await connected(t, true)
   await f.pending()
-  t.mock.timers.tick(650)
+  t.mock.timers.tick(30000)
   await flush()
-  assert.equal(f.phases.at(-1), 'waiting')
-  t.mock.timers.tick(22000)
-  await flush()
-  t.mock.timers.tick(3000)
-  await flush()
-  assert.deepEqual(f.ops, ['connect', 'focus', 'reportText', 'reportEnd'])
+  assert.deepEqual(f.counts, [2])
+  assert.deepEqual(f.ops, ['connect', 'focus'])
   assert.equal(f.phases.at(-1), 'ready')
-  assert.match(f.notices.at(-1) ?? '', /未读取回执/)
+  const release = taskReports.use('off')
+  assert.deepEqual(f.counts, [2, 0])
+  release()
 })
 
 test('当前任务超过九十秒仍保持通话，完成后才开始完整九十秒，重复状态通知不续期', async (t) => {
