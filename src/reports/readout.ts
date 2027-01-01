@@ -7,8 +7,10 @@ import type { Playback } from '../audio/playback.ts'
 import { current } from '../locale/current.ts'
 import { speech } from '../voice-client.ts'
 import { taskReports } from './client.ts'
+import type { ServerProfile } from '../../types/ui.d.ts'
 
 interface Hooks {
+  server: ServerProfile['kind']
   announce?(serial: number): boolean
   ready(): Playback | undefined
   get(after: number): Promise<{ serial: number; text?: string } | undefined>
@@ -29,14 +31,14 @@ export class LocalReadout {
   constructor(signal: AbortSignal, hooks: Hooks) {
     this.#hooks = hooks
     this.#signal = signal
-    let destination = taskReports.delivery()
+    let destination = this.#delivery()
     const off = taskReports.subscribe(() => {
       if (!this.#enabled()) this.cancel(true)
-      else if (destination !== taskReports.delivery()) {
+      else if (destination !== this.#delivery()) {
         this.cancel()
         this.schedule()
       }
-      destination = taskReports.delivery()
+      destination = this.#delivery()
     })
     signal.addEventListener(
       'abort',
@@ -46,6 +48,9 @@ export class LocalReadout {
       },
       { once: true },
     )
+  }
+  #delivery() {
+    return taskReports.delivery(undefined, this.#hooks.server)
   }
   #enabled() {
     return !this.#signal.aborted && taskReports.mode() === 'client' && taskReports.localReadout()
@@ -93,7 +98,7 @@ export class LocalReadout {
         return
       }
       if (!this.#enabled() || this.#hooks.ready() !== output) return
-      if (taskReports.delivery() === 'xiaozhi') {
+      if (this.#delivery() === 'xiaozhi') {
         if (!this.#hooks.announce?.(item.serial)) this.#hooks.notice('文字回执未送达，可向小智查询。')
         this.#done = item.serial
         return
@@ -157,7 +162,7 @@ export class LocalReadout {
       if (!signal.aborted) {
         this.#done = attempt
         this.#hooks.notice(
-          taskReports.delivery() === 'local'
+          this.#delivery() === 'local'
             ? '本机朗读不可用，回执仍可向小智查询。'
             : '文字回执未送达，可向小智查询。',
         )

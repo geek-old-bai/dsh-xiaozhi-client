@@ -3,6 +3,7 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import type { TaskReportsUI, ReportMode } from '../../types/ui.d.ts'
+import { selectedServer } from '../server-selection.ts'
 
 export type { Sessions, Workspaces } from './workspaces.ts'
 import { summarize, type Sessions, type Workspaces, type Row } from './workspaces.ts'
@@ -49,7 +50,7 @@ export function running() {
   return Object.values(list?.getSnapshot().byId ?? {}).some((row) => row?.running === true)
 }
 const overrides = new Map<symbol, ReportMode>()
-function changed() {
+export function reportSettingsChanged() {
   changes().dispatchEvent(new Event('mode'))
 }
 export const taskReports: TaskReportsUI = {
@@ -62,17 +63,21 @@ export const taskReports: TaskReportsUI = {
       return 'client'
     }
   },
-  delivery(value) {
+  delivery(value, server = selectedServer().kind) {
+    const fallback = server === 'selfHosted' ? 'xiaozhi' : 'local'
     try {
-      const setting = key + '.delivery'
+      const legacy = key + '.delivery'
+      const setting = legacy + '.' + server
       if (value !== undefined) {
         if (value !== 'local' && value !== 'xiaozhi') throw new Error()
         localStorage.setItem(setting, value)
-        changed()
+        reportSettingsChanged()
       }
-      return localStorage.getItem(setting) === 'local' ? 'local' : 'xiaozhi'
+      // Older builds only wrote the shared setting on explicit selection.
+      const saved = localStorage.getItem(setting) ?? localStorage.getItem(legacy)
+      return saved === 'local' || saved === 'xiaozhi' ? saved : fallback
     } catch {
-      return 'xiaozhi'
+      return fallback
     }
   },
   localReadout(value) {
@@ -80,7 +85,7 @@ export const taskReports: TaskReportsUI = {
       const setting = key + '.local-readout'
       if (value !== undefined) {
         localStorage.setItem(setting, value ? 'on' : 'off')
-        changed()
+        reportSettingsChanged()
       }
       return localStorage.getItem(setting) !== 'off'
     } catch {
@@ -93,16 +98,16 @@ export const taskReports: TaskReportsUI = {
     } catch {
       return false
     }
-    changed()
+    reportSettingsChanged()
     return true
   },
   use(mode) {
     const id = Symbol()
     overrides.set(id, mode)
-    changed()
+    reportSettingsChanged()
     return () => {
       overrides.delete(id)
-      changed()
+      reportSettingsChanged()
     }
   },
   subscribe(listener) {

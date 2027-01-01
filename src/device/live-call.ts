@@ -119,6 +119,7 @@ export class OfficialCall {
     this.#events = events
     this.#open = open
     this.#reports = new LocalReadout(this.signal, {
+      server: this.#profile.kind,
       ready: () => {
         const gate = this.#gate
         if (

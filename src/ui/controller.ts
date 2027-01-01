@@ -10,14 +10,8 @@ import { GET_CODE, CHECK_BINDING } from '../activation-contract.ts'
 
 import { activationFlow, waitingMessage, retryMessage } from './activation-flow.ts'
 
-const serverKey = 'xiaozhi-client.server.v1'
-function selectedServer(): import('../../types/ui.d.ts').ServerProfile {
-  try {
-    const value = serverProfile(JSON.parse(localStorage.getItem(serverKey) ?? 'null'))
-    if (value) return value
-  } catch {}
-  return { kind: 'official' }
-}
+import { selectedServer, serverKey } from '../server-selection.ts'
+import { reportSettingsChanged } from '../reports/client.ts'
 
 export function controller(core: XiaozhiService, signal: AbortSignal): PanelContext {
   let notice = ''
@@ -242,6 +236,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
         assistantText: '',
         history: Object.freeze([]),
       })
+      reportSettingsChanged()
       return true
     },
     start: async () => {

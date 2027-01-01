@@ -331,7 +331,7 @@ Queued reports use the active language when read. The filtered excerpt stays in 
 <details>
 <summary><b>Why can I check device status but not DSH tasks?</b></summary>
 
-In official mode, typed drafts stay local. During voice calls, automatic reports default to filtered text, including background sessions. The official service has not confirmed delivery. A self-hosted server may save reports in chat history. Choose local playback under Task reports to keep automatic summaries on this device.
+In official mode, typed drafts stay local. By default, the device reads filtered task summaries aloud when the call is idle, including background results. Self-hosted calls default to text delivery and the server may retain summaries. Task reports remembers your choice for each service. Official text delivery remains unconfirmed.
 
 Ask Xiaozhi to call `dsh_task_report` with `all` for workspace counts, `workspace` and a number for one group, `current` for the selected chat or `unread` for the next receipt. Failed text delivery never triggers speech synthesis. Disconnecting clears the queue.
 

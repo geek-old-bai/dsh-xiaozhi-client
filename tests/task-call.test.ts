@@ -299,8 +299,54 @@ test('通话中关闭回执仍为后台任务保活，手动挂断立即生效',
   assert.deepEqual(f.taskStates, [true])
 })
 
-test('官方默认按序提交文字回执，不开合成，不伪造播报确认，不触发等待', async (t) => {
+test('官方默认本机朗读一次，保留 MCP 未读，不上传文字或合成音频', async (t) => {
   const f = await connected(t, true)
+  assert.equal(taskReports.localReadout(), true)
+  assert.equal(taskReports.delivery(), 'local')
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  assert.deepEqual(f.trace.slice(-3), ['localReport', 'speak', 'play'])
+  await f.report()
+  t.mock.timers.tick(9000)
+  await flush()
+  assert.deepEqual(f.ops, ['connect', 'focus', 'localReport', 'speak'])
+  assert.deepEqual(f.counts, [1])
+})
+
+test('官方与自建服务分别保存回执选择，切换设置不改变已连接的官方通话', async (t) => {
+  const f = await connected(t, true)
+  const key = 'xiaozhi-client.server.v1'
+  const hosted = JSON.stringify({ kind: 'selfHosted', ota: 'http://127.0.0.1:8003/xiaozhi/ota/' })
+  localStorage.setItem(key, hosted)
+  assert.equal(taskReports.delivery(), 'xiaozhi')
+  taskReports.delivery('local')
+  localStorage.setItem(key, JSON.stringify({ kind: 'official' }))
+  assert.equal(taskReports.delivery(), 'local')
+  taskReports.delivery('xiaozhi')
+  localStorage.setItem(key, hosted)
+  assert.equal(taskReports.delivery(), 'local')
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  assert.equal(f.trace.at(-1), 'notifyReceipt')
+})
+
+test('升级保留已关闭的自动上报及原有明确选择', async (t) => {
+  const f = await connected(t, true)
+  localStorage.setItem('xiaozhi-client.task-reports.v1.local-readout', 'off')
+  localStorage.setItem('xiaozhi-client.task-reports.v1.delivery', 'local')
+  assert.equal(taskReports.delivery(undefined, 'selfHosted'), 'local')
+  await f.report()
+  t.mock.timers.tick(1000)
+  await flush()
+  assert.deepEqual(f.ops, ['connect', 'focus'])
+  assert.deepEqual(f.counts, [1])
+})
+
+test('官方显式选择文字后按序提交回执，不开合成，不伪造播报确认，不触发等待', async (t) => {
+  const f = await connected(t, true)
+  taskReports.delivery('xiaozhi')
   assert.equal(taskReports.delivery(), 'xiaozhi')
   await f.report()
   t.mock.timers.tick(800)
@@ -317,7 +363,7 @@ test('官方默认按序提交文字回执，不开合成，不伪造播报确�
 
 test('自建服务选择本机朗读后不发送摘要', async (t) => {
   const f = await connected(t, true, undefined, true)
-  taskReports.delivery('local')
+  taskReports.delivery('local', 'selfHosted')
   await f.report()
   t.mock.timers.tick(800)
   await flush()
@@ -327,7 +373,6 @@ test('自建服务选择本机朗读后不发送摘要', async (t) => {
 
 test('回执等待小智听完、思考和播完，插话先同步停掉本机 TTS 再开启新一轮', async (t) => {
   const f = await connected(t, true)
-  taskReports.delivery('local')
   f.hooks.start()
   await f.report()
   const wait = async () => {

@@ -6,7 +6,8 @@
 export type ReportMode = 'client' | 'custom' | 'off'
 export interface TaskReportsUI {
   mode(): ReportMode
-  delivery(value?: 'xiaozhi' | 'local'): 'xiaozhi' | 'local'
+  /** Defaults to local for official calls and text for self-hosted calls. */
+  delivery(value?: 'xiaozhi' | 'local', server?: ServerProfile['kind']): 'xiaozhi' | 'local'
   localReadout(value?: boolean): boolean
   enabled(value: boolean): boolean
   /** Return the disposer from ctx.effect. Custom registers its own MCP separately. */

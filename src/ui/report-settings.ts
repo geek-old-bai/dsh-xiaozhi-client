@@ -16,7 +16,7 @@ export const reportControls = `<div class="reportOptions">
   </style>
   <label><input type="checkbox" id="taskReports">允许小智查询 DSH 任务回执</label>
   <label><input type="checkbox" id="localReadout">空闲时主动上报（含后台任务）</label>
-  <label>回执方式<select id="reportDelivery"><option value="xiaozhi">小智文字</option><option value="local">本机朗读</option></select></label>
+  <label>回执方式<select id="reportDelivery"><option value="local">本机朗读</option><option value="xiaozhi">小智文字</option></select></label>
   <p class="fine">通话期间在本机暂存各轮脱敏回执。查询当前任务只返回当前对话，查询未读回执可包含后台任务。官方可能保存查询结果。挂断或关闭此选项会清空回执，重新开启在下次通话生效。</p>
   <p id="reportPolicy"></p>
 </div>`

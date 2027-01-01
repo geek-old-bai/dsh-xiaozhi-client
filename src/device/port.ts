@@ -441,7 +441,7 @@ export class DevicePort {
         this.closed ||
         this.#active ||
         this.#wake ||
-        taskReports.delivery() !== 'xiaozhi'
+        taskReports.delivery(undefined, 'official') !== 'xiaozhi'
       )
         return false
       try {

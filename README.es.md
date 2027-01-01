@@ -313,7 +313,7 @@ export function apply(ctx: {
 <details>
 <summary><b>¿Por qué puedo consultar el dispositivo pero no las tareas de DSH?</b></summary>
 
-Los borradores oficiales quedan en el dispositivo. Durante la llamada se envían por defecto resúmenes filtrados, incluidas las tareas en segundo plano. El servicio oficial no confirma la entrega. El servidor propio puede guardarlos. Para evitar el envío automático, selecciona lectura local en Informes de tareas.
+En el servicio oficial, los borradores se guardan en el dispositivo. Por defecto, el dispositivo lee los resúmenes filtrados cuando la llamada está libre, incluidas las tareas en segundo plano. El servidor propio recibe texto por defecto y puede guardarlo. En Informes de tareas, cada servicio conserva su preferencia. El servicio oficial no ha confirmado la entrega de texto.
 
 Usa `dsh_task_report` con `all` para el resumen por espacio, `workspace` con un número, `current` para el chat actual o `unread` para el siguiente informe. La cola se borra al colgar.
 

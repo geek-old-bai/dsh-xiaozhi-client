@@ -74,7 +74,7 @@ export function defaultPanel(
     if (core.taskReports.mode() === 'client') {
       hint = !core.taskReports.localReadout()
         ? '回执仅在小智查询时发送。'
-        : core.taskReports.delivery() === 'local'
+        : core.taskReports.delivery(undefined, panel.snapshot().server.kind) === 'local'
           ? '仅在本机朗读，不主动发送摘要。'
           : hosted
             ? '回执摘要将发送至自建服务。'
