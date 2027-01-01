@@ -165,16 +165,27 @@ export class DeviceMcp {
     if (!entry || this.#listed.get(name) !== entry.lifetime.signal) return invalid()
     const values = parseArguments(entry.tool, args)
     if (!values) return invalid()
+    // Only the built-in read-only report has separate scopes. Each category
+    // can be queried once. Tool IDs, lifetime and per-turn limits still apply.
+    const useKey = entry.reportScopes
+      ? name +
+        '#' +
+        (values.scope === 'all' || values.scope === 'workspace'
+          ? 'counts'
+          : values.scope === 'summary' || values.scope === 'latest'
+            ? 'summary'
+            : 'receipt')
+      : name
     if (
       !this.#open ||
       this.#seen.has(id) ||
       this.#seen.size >= 256 ||
-      this.#used.has(name) ||
+      this.#used.has(useKey) ||
       this.#used.size >= turnLimit
     )
       return this.#error(id, -32602, 'Inactive or duplicate request')
     this.#seen.add(id)
-    this.#used.add(name)
+    this.#used.add(useKey)
     const cancel = new AbortController()
     const signal = AbortSignal.any([cancel.signal, entry.lifetime.signal])
     this.#pending.set(id, cancel)

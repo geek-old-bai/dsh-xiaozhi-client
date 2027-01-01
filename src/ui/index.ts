@@ -6,6 +6,7 @@ import type { XiaozhiService } from '../service.ts'
 import type { PanelOptions, PanelContext, XiaozhiUI } from '../../types/ui.d.ts'
 import { callRobot } from './call-robot.ts'
 import { controller } from './controller.ts'
+import { splitCaption, toolLabels } from './chat/tool-caption.ts'
 import { defaultPanel } from './panel.ts'
 import { locale } from '../locale/view.ts'
 
@@ -139,8 +140,9 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
             const child = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
             if (child.childNodes.length) throw Error('小智对话容器必须为空。')
             embedded = true
-            signal.addEventListener('abort', () => child.replaceChildren(), { once: true })
+            // Dispose feature listeners (including activation timers) while their DOM still exists.
             defaultPanel(child, panel, options, core)
+            signal.addEventListener('abort', () => child.replaceChildren(), { once: true })
           })
           if (dispose) signal.addEventListener('abort', dispose, { once: true })
         } else defaultPanel(root, panel, next, core)
@@ -182,6 +184,10 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
   }
   const ui: XiaozhiUI = {
     locale,
+    toolCaption(raw, streaming) {
+      const caption = splitCaption(raw, streaming)
+      return { ...caption, label: caption.label ? locale.text(caption.label, toolLabels) : '' }
+    },
     panelId: 'geek-old-bai-xiaozhi-client',
     register(options) {
       lifetime.throwIfAborted()

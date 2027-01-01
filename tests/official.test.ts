@@ -66,6 +66,8 @@ test('官方配置查询只使用软件设备标识，指定本机 OTA 的限制
   assert.equal(headers['Activation-Version'], '1')
   assert.equal(body.application.name, 'xiaozhi-desktop')
   assert.equal(body.board.type, 'xiaozhi-desktop')
+  assert.equal(body.board.name, body.application.name)
+  assert.equal(headers['User-Agent'], body.application.name + '/' + body.application.version)
   assert.ok(Object.values(body.protocol.features).every((f) => !f))
   assert.doesNotMatch(
     JSON.stringify({ body, headers }),

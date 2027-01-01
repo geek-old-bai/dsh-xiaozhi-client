@@ -20,6 +20,7 @@ import {
   validChat,
 } from '../voice-contract.ts'
 import { voiceHandler } from '../voice-host.ts'
+import type { ReadHistory } from '../reports/history.ts'
 import { TaskReports, type EventSource } from '../reports/host.ts'
 import type { McpRegistry } from '../mcp/registry.ts'
 
@@ -114,6 +115,7 @@ class VoiceLink {
       this.close('overflow')
       return
     }
+    if (evt.type === 'caption' && evt.speaker === 'child') this.reports?.request(evt.text)
     if (evt.type === 'state' && evt.phase !== 'ready') this.#audioDeadline = 0
     const event: BrowserEvent =
       evt.type === 'audio' ? { type: 'audio', data: Buffer.from(evt.bytes).toString('base64') } : evt
@@ -193,6 +195,7 @@ class VoiceLink {
       }
       this.#pending = this.#pending.filter((p) => !p.turn)
       this.activeTurn = turn
+      this.reports?.request(announce ? '' : text)
       device.message(text, announce)
       return true
     }
@@ -205,6 +208,7 @@ class VoiceLink {
       return true
     }
     if (op === 'listen' && turn > this.activeTurn) {
+      this.reports?.request()
       this.client.turn.start()
       this.#pending = this.#pending.filter((p) => !p.turn)
       this.activeTurn = turn
@@ -244,7 +248,7 @@ export function createDeviceHandler(
   factory: Factory = (identity, send) => new XiaozhiClient(identity, send),
   identityFor = (target: Destination) =>
     target === 'official' ? officialIdentity() : loadIdentity(localDir),
-  extension?: { registry: McpRegistry; subscribe: EventSource },
+  extension?: { registry: McpRegistry; subscribe: EventSource; history?: ReadHistory },
 ) {
   let link: VoiceLink | undefined
   // Only the same live panel can resume its read-only inbox during a socket replacement.
@@ -316,6 +320,7 @@ export function createDeviceHandler(
                 if (held?.key === key) held.wake?.()
               },
               language(msg.locale),
+              extension.history,
             )
             held = {
               key,
@@ -376,6 +381,7 @@ export function createDeviceHandler(
                 extension.subscribe,
                 current.notify,
                 language(msg.locale),
+                extension.history,
               )
             } catch {
               /* A conflicting external tool must not prevent a call. */

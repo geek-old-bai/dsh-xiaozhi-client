@@ -13,6 +13,8 @@ export const deviceStatus: McpTool = {
 
 type Field = McpTool['inputSchema']['properties'][string]
 type Entry = {
+  /** Internal only. A report overview and a result can be requested in one spoken turn. */
+  reportScopes?: true
   sent?: (signal: AbortSignal) => void
   tool: McpTool
   handler: McpHandler

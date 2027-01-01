@@ -7,6 +7,7 @@ import { updatePath } from './updates/catalog.ts'
 import { McpRegistry } from './mcp/registry.ts'
 import { XiaozhiClient } from './device/socket.ts'
 import type { XiaozhiMcp } from '../types/mcp.d.ts'
+import { readHistory } from './reports/history.ts'
 import type { EventSource } from './reports/host.ts'
 import { createActivationSession, lastOfficial, queryOfficial } from './official.ts'
 import { NativeModels } from './audio/native-models.ts'
@@ -158,8 +159,7 @@ export function apply(ctx: ClientHost) {
     fetch: createSpeechHandler(
       lifetime.signal,
       undefined,
-      () =>
-        typeof ctx.get === 'function' ? (ctx.get('speechToText') as DshSpeech | undefined) : undefined,
+      () => (typeof ctx.get === 'function' ? (ctx.get('speechToText') as DshSpeech | undefined) : undefined),
       () => (typeof ctx.get === 'function' ? (ctx.get('textToSpeech') as DshTts | undefined) : undefined),
       new NativeModels(lifetime.signal),
     ),
@@ -172,7 +172,13 @@ export function apply(ctx: ClientHost) {
       lifetime.signal,
       (identity, send) => new XiaozhiClient(identity, send, registry),
       undefined,
-      ctx.on ? { registry, subscribe: (fn) => ctx.on!('session/event', fn, { global: true }) } : undefined,
+      ctx.on
+        ? {
+            registry,
+            history: readHistory(() => ctx.get?.('sessions')),
+            subscribe: (fn) => ctx.on!('session/event', fn, { global: true }),
+          }
+        : undefined,
     ),
   })
   ctx.connection.fetch.register({

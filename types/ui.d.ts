@@ -97,6 +97,8 @@ export interface ClientLocale {
   bind(root: ShadowRoot, extra?: Readonly<Record<string, readonly string[]>>): () => void
 }
 export interface XiaozhiUI {
+  /** Format an assistant caption for a custom view, without running tools. */
+  toolCaption?(raw: string, streaming?: boolean): { body: string; label: string; names: string[] }
   readonly locale: ClientLocale
   readonly panelId: string
   /** Most recent registration wins. Dispose to restore the previous renderer. */

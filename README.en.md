@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.2</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.8</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -70,7 +70,7 @@ Speech models download on demand. Wake detection runs locally. Official calls re
 | Install directly from Git on desktop | [Paste a Git URL](#git-url) |
 | Develop or track updates | [Clone](#clone) → [Build and check](#build) |
 
-Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.2. Commands below use Windows PowerShell.
+Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.8. Commands below use Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -106,7 +106,7 @@ pnpm check
 The following output means the build and all four local endpoint checks passed. The final command prints the folder path to use on desktop.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.2 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.8 · 4/4 本地接口通过
 ```
 
 The check runs in a separate process without opening the microphone, downloading models or contacting Xiaozhi. To verify the service in a running DSH window, see [Voice integration](#voice).
@@ -336,6 +336,8 @@ Queued reports use the active language when read. The filtered excerpt stays in 
 In official mode, typed drafts stay local. By default, the device reads filtered task summaries aloud when the call is idle, including background results. Self-hosted calls default to text delivery and the server may retain summaries. Task reports remembers your choice for each service. Official text delivery remains unconfirmed.
 
 Ask Xiaozhi to call `dsh_task_report` with `all` for workspace counts, `workspace` and a number for one group, `current` for the selected chat or `unread` for the next receipt. Failed text delivery never triggers speech synthesis. Disconnecting clears the queue.
+
+Ask “Read the current task summary” to use `summary`. If no receipt is available, the client can check up to 512 recent events in the selected conversation and return a filtered summary of the last complete turn. Earlier results are never played automatically. Expand the tool label above the reply to see its name.
 
 </details>
 

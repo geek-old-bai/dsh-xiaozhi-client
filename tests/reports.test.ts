@@ -133,16 +133,20 @@ test('only an active MCP query may take a receipt, preserving other chats and fa
     () => {},
   )
   const packets: unknown[] = []
+  let forward: (event: import('../src/device/session.ts').VoiceEvent) => void = () => {}
   let turn = new DeviceTurn(
     'unit',
     (data) => packets.push(typeof data === 'string' ? JSON.parse(data) : data),
-    () => {},
+    (e) => forward(e),
     mcp,
   )
   const status = { phase: 'ready', type: 'state', message: '', format } as const
   const host = createDeviceHandler(
     life.signal,
-    () => ({ status, connect: async () => status, disconnect: () => {}, turn }),
+    (_, send) => {
+      forward = send
+      return { status, connect: async () => status, disconnect: () => {}, turn }
+    },
     () => ({ deviceId: 'fake', clientId: 'unit' }),
     { registry, subscribe: s.subscribe },
   )
@@ -210,6 +214,14 @@ test('only an active MCP query may take a receipt, preserving other chats and fa
   await tick()
   assert.match(result(), /工作区 2.*会话 3.*运行中 1/)
   assert.doesNotMatch(result(), /小熊|杯子/)
+  // An overview must not prevent the same spoken turn from resolving its answer.
+  query('summary')
+  await tick()
+  assert.match(result(), /当前对话.*杯子/)
+  assert.doesNotMatch(result(), /小熊/)
+  assert.equal((await op('localReport', { after: 0 })).serial, 1)
+  query('summary')
+  assert.ok(replies.at(-1)?.error)
   await op('abort', { turn: 1 })
   await begin(2)
   rpc('tools/call', { name: reportTool, arguments: { scope: 'workspace', workspace: 2 } })
@@ -217,6 +229,11 @@ test('only an active MCP query may take a receipt, preserving other chats and fa
   assert.match(result(), /工作区 2.*运行中 1 \/ 2/)
   await op('abort', { turn: 2 })
   await begin(3)
+  turn.receive({ type: 'stt', text: '请读一下当前任务摘要' })
+  query('all')
+  await tick()
+  assert.match(result(), /当前对话.*杯子/)
+  assert.doesNotMatch(result(), /小熊|工作区/)
   query('unknown')
   assert.ok(replies.at(-1)?.error)
   query('unread')
@@ -423,4 +440,130 @@ test('官方只按序号提交一次脱敏文字，拒绝任意文本或触发�
   })
   assert.match((await (await op('localReport', { after: 0 })).json()).text, /小熊/)
   await op('disconnect', {})
+})
+
+import { readHistory, type ReportEvent } from '../src/reports/history.ts'
+
+function attached(answer = '小熊抱着红苹果。', question = '画一只小熊') {
+  const rows: ReportEvent[] = []
+  const add = (type: string, data: unknown) => rows.push({ type, data, seq: rows.length })
+  add('turn/start', { turn: 1 })
+  add('user/message', { source: { kind: 'runtime-context' }, content: 'C:/work/private' })
+  add('user/message', { content: [{ type: 'text', text: question }] })
+  add('assistant/message', { message: { content: '开始处理。' } })
+  add('tool/call', { arguments: 'private' })
+  add('assistant/message', {
+    message: {
+      content: [
+        { type: 'thinking', text: '不要公开' },
+        { type: 'text', text: answer },
+      ],
+    },
+  })
+  add('turn/end', { reason: { kind: 'completed' } })
+  const session = {
+    id: 'A',
+    get seq() {
+      return rows.length
+    },
+    inheritedEventCount: 0,
+    async readEvents(from: number, to: number) {
+      return rows.slice(from, to)
+    },
+  }
+  const store = { get: (id: string) => (id === 'A' ? session : undefined) }
+  return { session, read: readHistory(() => store), add }
+}
+test('standalone: misrouted spoken summary, counts only, stale hints, multiple sessions', async () => {
+  const s = source(),
+    registry = new McpRegistry()
+  const q = new TaskReports(registry, s.subscribe, () => {})
+  const { handler } = registry.get(reportTool)!
+  const signal = new AbortController().signal
+  const query = (scope: string) => handler({ scope }, { signal })
+  const counts = {
+    count: 11,
+    current: 11,
+    groups: Array.from({ length: 11 }, (_, i): [number, number] => [i === 10 ? 27 : 0, 0]),
+    total: 27,
+    running: 0,
+    visible: 1,
+  }
+  q.focus('A', false, 'zh', counts)
+  s.complete('A', 1, '小熊戴上蓝帽子。')
+  s.complete('B', 1, '另一幅作品完成了。')
+  q.request('帮我读一下当前任务的摘要')
+  assert.match(await query('all'), /蓝帽子/)
+  q.request()
+  assert.match(await query('all'), /工作区 11.*会话 27/)
+  q.request('读一下工作区11的任务内容')
+  assert.match(await handler({ scope: 'workspace', workspace: 11 }, { signal }), /蓝帽子/)
+  q.request('读一下工作区2的任务内容')
+  assert.doesNotMatch(await query('latest'), /帽子|作品/)
+  q.request('不要读摘要，只报数量')
+  assert.doesNotMatch(await query('summary'), /帽子|作品/)
+  assert.doesNotMatch(await query('all'), /帽子|作品/)
+  q.focus('', false, 'zh', { ...counts, visible: 2, current: 0 })
+  q.request('读当前对话摘要')
+  assert.doesNotMatch(await query('latest'), /帽子|作品/)
+  assert.match(await query('all'), /没有可确认/)
+  q.request('最近任务的摘要')
+  assert.match(await query('all'), /后台对话.*作品/)
+  assert.equal(q.unread, 2)
+  q.close()
+})
+test('summary is read on demand from the live chat only and never becomes a notification', async () => {
+  const s = source(),
+    registry = new McpRegistry()
+  const { read } = attached()
+  let reads = 0
+  const q = new TaskReports(
+    registry,
+    s.subscribe,
+    () => assert.fail('unexpected proactive history'),
+    'zh',
+    async (id, signal) => {
+      reads++
+      return read(id, signal)
+    },
+  )
+  q.focus('A', false)
+  const { handler } = registry.get(reportTool)!
+  const signal = new AbortController().signal
+  const query = (scope: string) => handler({ scope }, { signal })
+  await query('all')
+  await query('current')
+  await query('unread')
+  assert.equal(reads, 0)
+  assert.equal(await query('summary'), '当前对话，本轮已完成。小熊抱着红苹果。')
+  assert.equal(await query('latest'), '当前对话，本轮已完成。小熊抱着红苹果。')
+  assert.equal(q.unread, 0)
+  assert.equal(q.serial, 0)
+  const result = query('summary')
+  q.focus('B', false)
+  q.focus('A', false)
+  assert.doesNotMatch(await result, /小熊/)
+  q.close()
+})
+test('history refuses sensitive, incomplete, inherited, cancelled and stale reads', async () => {
+  const ac = new AbortController()
+  for (const reader of [
+    attached('密码 123456。'),
+    attached('内容不能外发', '用户的电话号码'),
+    attached('C:/private/file.txt'),
+  ]) {
+    assert.equal((await reader.read('A', ac.signal))?.summary, undefined)
+  }
+  const { session, read, add } = attached()
+  session.inheritedEventCount = 1
+  assert.equal(await read('A', ac.signal), undefined)
+  session.inheritedEventCount = 0
+  const stale = read('A', ac.signal)
+  add('turn/start', { turn: 2 })
+  assert.equal(await stale, undefined)
+  assert.equal(await read('A', ac.signal), undefined)
+  const controller = new AbortController()
+  const cancelled = attached().read('A', controller.signal)
+  controller.abort()
+  assert.equal(await cancelled, undefined)
 })

@@ -9,6 +9,7 @@ import { bindUpdates } from './updates.ts'
 import { deviceDialog, attachDevice } from './device.ts'
 import { audioEntry, audioBanner, audioDialog, attachAudioSettings } from './audio/settings.ts'
 import { icon } from './icons.ts'
+import { renderCaption } from './chat/tool-caption.ts'
 import { chatBody } from './chat/shell.ts'
 import base from './panel.css'
 import chat from './chat/panel.css'
@@ -205,6 +206,7 @@ export function defaultPanel(
     }
     examples.append(b)
   }
+  messages.dataset.toolCaptions = 'native'
   let latest: ReturnType<PanelContext['snapshot']> | undefined
   panel.subscribe((s) => {
     const idle = s.phase === 'idle',
@@ -250,6 +252,7 @@ export function defaultPanel(
     input.disabled = busy || !(idle || s.phase === 'ready')
     count()
     if (
+      latest?.phase === s.phase &&
       latest?.server === s.server &&
       latest.history === s.history &&
       latest.userText === s.userText &&
@@ -268,7 +271,14 @@ export function defaultPanel(
         row.className = 'chatItem'
         row.setAttribute('data-role', key === 'userText' ? 'me' : 'answer')
         row.children[0].textContent = key === 'userText' ? '我' : '小智'
-        if (row.children[1].textContent !== turn[key]) row.children[1].textContent = turn[key]
+        if (key === 'assistantText') {
+          renderCaption(row, turn[key], turn === s && ['waiting', 'speaking'].includes(s.phase), locale.text)
+        } else {
+          row.querySelector('details[data-xz-tools]')?.remove()
+          const body = row.querySelector('p')!
+          body.hidden = false
+          if (body.textContent !== turn[key]) body.textContent = turn[key]
+        }
       }
     }
     while (messages.childElementCount > index) messages.lastElementChild!.remove()
@@ -293,5 +303,23 @@ export function defaultPanel(
     if (options.labels?.[key]) controls[key].dataset.i18nSkip = 'true'
   if (options.labels?.getCode) button('getCode').dataset.i18nSkip = 'true'
   if (options.labels?.verify) button('verifyBinding').dataset.i18nSkip = 'true'
+  signal.addEventListener(
+    'abort',
+    locale.subscribe(() => {
+      const s = panel.snapshot()
+      const replies = [...s.history, s].filter((turn) => turn.assistantText)
+      messages.querySelectorAll('.chatItem[data-role="answer"]').forEach((row, i) => {
+        const turn = replies[i]
+        if (turn)
+          renderCaption(
+            row,
+            turn.assistantText,
+            turn === s && ['waiting', 'speaking'].includes(s.phase),
+            locale.text,
+          )
+      })
+    }),
+    { once: true },
+  )
   signal.addEventListener('abort', locale.bind(root), { once: true })
 }
