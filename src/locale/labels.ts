@@ -3,6 +3,19 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 export const labels = {
+  '通话设置': ['Call settings','通話設定','Ajustes de llamada','Paramètres d’appel','Anrufeinstellungen','Настройки звонка','Configurações de chamada','통화 설정'],
+  '显示悬浮机器人': ['Show floating robot','フローティングロボットを表示','Mostrar robot flotante','Afficher le robot flottant','Schwebenden Roboter anzeigen','Показывать робота','Mostrar robô flutuante','플로팅 로봇 표시'],
+  '空闲保活': ['Idle timeout','待機時間','Tiempo de espera','Délai d’inactivité','Ruhezeit','Время ожидания','Tempo de inatividade','대기 시간'],
+  '不因空闲挂断': ['No idle timeout','自動切断しない','Sin límite','Sans limite','Unbegrenzt','Без ограничения','Sem limite','제한 없음'],
+  '点击连接': ['Click to call','クリックで通話','Pulsa para llamar','Cliquer pour appeler','Anrufen','Позвонить','Clique para ligar','클릭하여 통화'],
+  '等待回执': ['Waiting for a report','結果待ち','Esperando informe','En attente du rapport','Warte auf Bericht','Ожидание отчёта','Aguardando relatório','보고 대기 중'],
+  '取消重连': ['Cancel reconnect','再接続を中止','Cancelar reconexión','Annuler la reconnexion','Erneut verbinden abbrechen','Отменить подключение','Cancelar reconexão','재연결 취소'],
+  '收到新回执时重连': ['Reconnect on new reports','新しい結果で再接続','Reconectar con informes nuevos','Reconnecter à chaque nouveau rapport','Bei neuem Bericht verbinden','Подключаться при новом отчёте','Reconectar com novos relatórios','새 보고 시 재연결'],
+  '等待新回执，麦克风已关闭。': ['Waiting for a new report. Mic off.','新しい結果を待っています。マイクはオフです。','Esperando informe. Micrófono apagado.','En attente du rapport. Micro coupé.','Warte auf Bericht. Mikrofon aus.','Ожидание отчёта. Микрофон выключен.','Aguardando relatório. Microfone desligado.','새 보고 대기 중. 마이크가 꺼졌습니다.'],
+  '任务运行时暂停计时。最后一个任务结束后重新计时。': ['The timer restarts after all tasks finish.','全タスクの終了後に計時を再開します。','El tiempo empieza al terminar todas las tareas.','Le délai repart après la dernière tâche.','Die Frist beginnt nach der letzten Aufgabe neu.','Отсчёт начнётся заново после всех задач.','O tempo recomeça após a última tarefa.','모든 작업이 끝나면 타이머가 다시 시작됩니다.'],
+  '通话期间麦克风会保持开启，请在离开时挂断。': ['The mic stays on during a call. Hang up before leaving.','通話中はマイクがオンです。離席時は切断してください。','El micrófono sigue activo. Cuelga antes de irte.','Le micro reste actif. Raccrochez avant de partir.','Das Mikrofon bleibt aktiv. Vor dem Verlassen auflegen.','Микрофон включён. Перед уходом завершите звонок.','O microfone fica ativo. Desligue antes de sair.','통화 중 마이크가 켜집니다. 자리를 비우기 전에 끊으세요.'],
+  '仅空闲挂断或掉线后，收到新回执会自动接通并开麦。手动挂断后不重连。': ['A new report reconnects and turns on the mic only after an idle timeout or dropped call. Hanging up disables this.','待機時間切れや回線切断の後のみ、新しい結果で再接続しマイクをオンにします。手動終了時は無効です。','Un informe reactiva la llamada y el micrófono solo tras inactividad o pérdida de red. Colgar lo desactiva.','Un rapport réactive l’appel et le micro après inactivité ou coupure réseau. Raccrocher désactive cette fonction.','Nur nach Inaktivität oder Verbindungsabbruch aktiviert ein Bericht Anruf und Mikrofon. Auflegen deaktiviert dies.','Новый отчёт включает звонок и микрофон только после простоя или потери связи. При ручном завершении этого не происходит.','Um relatório reativa a chamada e o microfone após inatividade ou queda. Desligar manualmente desativa isso.','대기 시간 초과 또는 연결 끊김 후 새 보고가 오면 통화와 마이크가 켜집니다. 직접 끊으면 재연결하지 않습니다.'],
+  '设置保存失败': ['Could not save settings','設定を保存できません','No se pudo guardar','Échec de l’enregistrement','Speichern fehlgeschlagen','Не удалось сохранить','Erro ao salvar','저장하지 못했습니다'],
   '空闲': ["Idle","待機中","Inactivo","En veille","Leerlauf","Ожидание","Ocioso","대기"],
   '试听': ["Test voice","試聴","Probar voz","Essayer","Probehören","Прослушать","Ouvir teste","미리 듣기"],
   '停止试听': ["Stop preview","停止","Detener","Arrêter","Stopp","Стоп","Parar","정지"],

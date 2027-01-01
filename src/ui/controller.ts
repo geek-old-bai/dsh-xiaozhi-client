@@ -11,9 +11,11 @@ import { GET_CODE, CHECK_BINDING } from '../activation-contract.ts'
 import { activationFlow, waitingMessage, retryMessage } from './activation-flow.ts'
 
 import { selectedServer, serverKey } from '../server-selection.ts'
-import { reportSettingsChanged } from '../reports/client.ts'
+import { reportSettingsChanged, taskReports } from '../reports/client.ts'
+import { watchCallPreferences } from '../call-preferences.ts'
+import { canWait, waitForReport } from '../reports/standby.ts'
 
-export function controller(core: XiaozhiService, signal: AbortSignal): PanelContext {
+export function controller(core: XiaozhiService, signal: AbortSignal, shared = false): PanelContext {
   let notice = ''
   let settings = core.defaults
   try {
@@ -52,12 +54,50 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
     }
   }
   let session: AbortController | undefined
+  let standby: AbortController | undefined
+  let resuming = false
+  function stopWaiting() {
+    standby?.abort()
+    standby = undefined
+    if (state.awaitingReport) publish({ awaitingReport: false, message: '' })
+  }
+  function wait(disconnected: Promise<void>) {
+    if (!shared || signal.aborted || !canWait() || document.hidden || session) return
+    const watch = (standby = new AbortController())
+    const scope = AbortSignal.any([watch.signal, signal])
+    const cancel = () => {
+      if (standby !== watch) return
+      stopWaiting()
+      if (resuming) end()
+    }
+    const settings = () => {
+      if (!canWait()) cancel()
+    }
+    scope.addEventListener('abort', taskReports.subscribe(settings), { once: true })
+    watchCallPreferences(scope, settings)
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) cancel()
+      },
+      { signal: scope },
+    )
+    publish({ awaitingReport: true, message: '等待新回执，麦克风已关闭。' })
+    void waitForReport(state.server, scope, disconnected, async (key) => {
+      if (scope.aborted || !available() || document.hidden) return
+      await start(false, key)
+    }).finally(() => {
+      if (standby === watch) stopWaiting()
+    })
+  }
   let call: ReturnType<XiaozhiService['callCurrent']> | undefined
   function clearCode() {
     activation.stop()
     if (state.code || state.binding === 'checking') publish({ code: '', binding: 'unknown', message: '' })
   }
   function end(message = '') {
+    stopWaiting()
+    resuming = false
     const old = call
     call = undefined
     session?.abort()
@@ -138,12 +178,20 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
         : state.history
     publish({ history, userText: '', assistantText: '' })
   }
-  async function start(typed = false) {
+  async function start(typed = false, inbox?: string) {
     if (!available()) return false
+    if (!inbox) stopWaiting()
+    resuming = !!inbox
+    let connected = false
     clearCode()
     const active = (session = new AbortController())
     const live = () => !signal.aborted && !active.signal.aborted
-    publish({ phase: 'preparing', typed, message: typed ? '正在连接' : '正在准备语音…' })
+    publish({
+      phase: 'preparing',
+      awaitingReport: false,
+      typed,
+      message: typed ? '正在连接' : '正在准备语音…',
+    })
     try {
       const { vad, wake, echo, word } = core.readSettings()
       publish({ vad, wake, echo, word })
@@ -180,6 +228,10 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
           },
           live,
           state: (phase) => {
+            if (live() && phase === 'ready') {
+              connected = true
+              resuming = false
+            }
             if (live()) publish({ phase, message: '' })
           },
           begin: () => {
@@ -191,13 +243,23 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
             const before = state[key]
             publish({ [key]: (text.startsWith(before) ? text : before + text).slice(-4096) })
           },
-          ended: (message, activation) => {
-            if (live()) end(activation ? '请先打开「小智设备」完成设备绑定。' : message)
+          ended: (message, activation, reason) => {
+            if (!live()) return
+            const disconnected = call?.disconnected
+            end(activation ? '请先打开「小智设备」完成设备绑定。' : message)
+            if (
+              !activation &&
+              connected &&
+              !typed &&
+              disconnected &&
+              (reason === 'idle' || reason === 'transport' || reason === 'reconnectFailed')
+            )
+              wait(disconnected)
           },
         },
         state.server,
       ))
-      await current.start(typed ? 'text' : 'voice')
+      await current.start(typed ? 'text' : 'voice', inbox)
       if (!live()) return false
       return true
     } catch (error) {
@@ -222,6 +284,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
       const server = serverProfile(value)
       if (!server || !available()) return false
       if (JSON.stringify(state.server) === JSON.stringify(server)) return true
+      stopWaiting()
       try {
         localStorage.setItem(serverKey, JSON.stringify(server))
         if (server.kind === 'selfHosted') localStorage.setItem(serverKey + '.ota', server.ota)
@@ -262,7 +325,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
       return call.sendText(text)
     },
     hangup() {
-      if (session) end('通话已结束。')
+      if (session || standby) end('通话已结束。')
     },
     clearHistory() {
       publish({ history: Object.freeze([]), userText: '', assistantText: '' })

@@ -1,6 +1,6 @@
 {
   "name": "@geek-old-bai/dsh-xiaozhi-client",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "icon": "./icon.svg",
   "private": true,
   "type": "module",
@@ -30,7 +30,7 @@
     "dist/index.js",
     "dist/client.js",
     "dist/native-inference.js",
-    "dist/client.speech066.js",
+    "dist/client.speech067.js",
     "dist/windows-speech.ps1",
     "dist/windows-call-state.ps1",
     "dist/LICENSE-WebRTC.txt",

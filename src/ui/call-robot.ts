@@ -8,8 +8,10 @@ import { icon } from './icons.ts'
 import styles from './call-robot.css'
 
 import { face } from './robot.ts'
+import { callPreferences, watchCallPreferences } from '../call-preferences.ts'
 
 function pose(s: Readonly<PanelState>) {
+  if (s.phase === 'idle') return ['offline', s.awaitingReport ? '等待回执 · 点击连接' : '未连接 · 点击连接']
   if (s.localReading) return ['speaking', '本机正在朗读 DSH 回执']
   if (s.phase === 'permission') return ['joining', '等待麦克风权限']
   if (s.phase === 'preparing') return ['joining', '准备中']
@@ -53,7 +55,11 @@ function mountRobot(panel: PanelContext, open?: () => void) {
   function place() {
     const x = clamp(point ? point.x * innerWidth : innerWidth - 82, 10, innerWidth - 68)
     const y = clamp(
-      point ? point.y * innerHeight : innerHeight - (innerWidth < 560 || panel.snapshot().typed ? 315 : 220),
+      point
+        ? point.y * innerHeight
+        : host.hasAttribute('data-panel')
+          ? 72
+          : innerHeight - (innerWidth < 560 || panel.snapshot().typed ? 315 : 220),
       38,
       innerHeight - 68,
     )
@@ -97,7 +103,21 @@ function mountRobot(panel: PanelContext, open?: () => void) {
     render()
   }
   handle.onclick = (e) => {
-    if (!moved || !e.detail) expand(Boolean(menu.hidden))
+    if (moved && e.detail) return
+    if (panel.snapshot().phase !== 'idle') return expand(Boolean(menu.hidden))
+    if (panel.snapshot().binding === 'checking') return open?.()
+    void panel.start().then(() => {
+      if (
+        !signal.aborted &&
+        panel.snapshot().phase === 'idle' &&
+        panel.snapshot().message &&
+        panel.snapshot().message !== '通话已结束。'
+      )
+        open?.()
+    })
+  }
+  task.onclick = () => {
+    if (panel.snapshot().phase === 'idle') handle.click()
   }
   host.onkeydown = (e) => {
     if (e.key === 'Escape' && !menu.hidden) {
@@ -127,6 +147,11 @@ function mountRobot(panel: PanelContext, open?: () => void) {
   function render() {
     const state = panel.snapshot()
     const [mode, label] = pose(state)
+    const offline = state.phase === 'idle'
+    if (offline) {
+      menu.hidden = true
+      handle.removeAttribute('aria-expanded')
+    } else handle.setAttribute('aria-expanded', String(!menu.hidden))
     bot.dataset.xzBot = mode
     const text = locale.text
     const phase =
@@ -143,9 +168,10 @@ function mountRobot(panel: PanelContext, open?: () => void) {
       .join(' · ')
     handle.title = message + (active ? ' · ' + active : '')
     handle.setAttribute('aria-label', handle.title)
-    if (handle.dataset.text !== String(state.typed)) {
-      handle.dataset.text = String(state.typed)
-      handle.querySelector('span')!.innerHTML = icon(state.typed ? 'keyboard' : 'mic', 13)
+    const badge = offline ? 'micOff' : state.typed ? 'keyboard' : 'mic'
+    if (handle.dataset.badge !== badge) {
+      handle.dataset.badge = badge
+      handle.querySelector('span')!.innerHTML = icon(badge, 13)
     }
     task.hidden = !menu.hidden
     task.dataset.phase = mode
@@ -174,10 +200,12 @@ function mountRobot(panel: PanelContext, open?: () => void) {
   }
 }
 
-/** The floating controls belong to the connected call, never to a DSH task or its transcript. */
+/** Keep one idle entry in the DSH shell. Embedded panels only float during calls. */
 export function callRobot(panel: PanelContext, open?: () => void) {
   let robot: ReturnType<typeof mountRobot> | undefined
-  let enabled = true
+  let enabled = false
+  let background = false
+  let floating = callPreferences().floating
   let last = ''
   function sync(state: Readonly<PanelState>) {
     const key = [
@@ -189,26 +217,34 @@ export function callRobot(panel: PanelContext, open?: () => void) {
       state.localReading,
       state.taskRunning,
       state.unreadReports,
+      state.awaitingReport,
+      background,
+      floating,
       enabled,
     ].join()
     if (last === key) return
     last = key
-    if (!enabled || state.phase === 'idle') {
+    const idle = state.phase === 'idle'
+    if (!enabled || (idle && !open) || (!floating && (idle || !background))) {
       robot?.close()
       robot = undefined
-    } else if (robot || ['ready', 'hearing', 'waiting', 'speaking'].includes(state.phase)) {
+    } else {
       robot ??= mountRobot(panel, open)
+      robot.host.toggleAttribute('data-panel', !background)
+      robot.host.toggleAttribute('data-compact', !floating)
       robot.render()
     }
   }
   panel.subscribe(sync)
+  watchCallPreferences(panel.signal, () => {
+    floating = callPreferences().floating
+    sync(panel.snapshot())
+  })
   panel.signal.addEventListener('abort', () => robot?.close(), { once: true })
   return {
-    get visible() {
-      return !!robot?.host.isConnected
-    },
-    enable(value: boolean) {
+    enable(value: boolean, away: boolean) {
       enabled = value
+      background = away
       sync(panel.snapshot())
     },
   }

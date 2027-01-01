@@ -34,9 +34,11 @@ Enable custom plugin indexes in DSH and add `https://raw.githubusercontent.com/g
 
 ### Talk to Xiaozhi from your own interface
 
-After you connect from the sidebar, a draggable robot appears inside DSH. Click it to reopen the panel, wake or interrupt Xiaozhi, or disconnect. Returning to a DSH conversation keeps the call and microphone active. Disconnecting leaves DSH tasks running.
+The floating robot appears when the plugin loads. Click it to connect. Hide it in **Call settings**. The microphone stays off until you start a call. During a background call, a microphone control lets you disconnect even if you hide the robot.
 
-The 90-second idle timer pauses while any foreground or background session in this window’s DSH list is running. It starts over when the last task ends. The client checks this locally even with task reports disabled. Extensions can read `panel.snapshot().taskRunning` and hide the robot via `ui.register({ hidden: ['floating'] })`. With the robot hidden, unmounting the sidebar ends its call. Disposing an independent `ui.mount` always ends its call.
+The idle timer defaults to 240 seconds. Change it or disable it under **Call settings**. It restarts after all foreground and background tasks finish. The server may still disconnect. Extensions can read `panel.snapshot().taskRunning` and hide the robot via `ui.register({ hidden: ['floating'] })`. This extension override ends the call when the sidebar unmounts. Disposing an independent `ui.mount` ends its call.
+
+**Reconnect on new reports** is enabled by default. After an idle timeout or dropped voice call, the client waits locally with the microphone off. A new task report reconnects to the same service and enables the microphone. Hanging up, hiding the window or turning off automatic reports cancels the wait. Ask Xiaozhi to use `dsh_task_report` with `latest` for the most recent summary, including background tasks.
 
 Wire up activation, calling, wake and hang-up controls. After enabling voice, say “你好小智” to wake Xiaozhi. You can interrupt a reply by speaking. The client handles official OTA requests, WebSocket connections and Opus audio, and tries to reconnect after a brief outage.
 

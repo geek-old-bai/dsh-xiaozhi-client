@@ -23,16 +23,17 @@ export const reports = {
     'Número a partir de 1.',
     '작업 공간 번호는 1부터 시작합니다.',
   ],
-  'current 当前对话，all 所有工作区和后台任务，workspace 指定工作区，unread 读下一条未读回执。': [
-    'current: current chat. all: all workspaces and background tasks. workspace: one workspace. unread: next unread receipt.',
-    'current 現在の会話、all 全ワークスペースとバックグラウンド、workspace 指定、unread 次の未読。',
-    'current chat actual, all todos los espacios y tareas en segundo plano, workspace un espacio, unread siguiente informe.',
-    'current discussion active, all tous les espaces et tâches de fond, workspace un espace, unread prochain rapport.',
-    'current aktueller Chat, all alle Arbeitsbereiche und Hintergrundaufgaben, workspace ein Bereich, unread nächster Bericht.',
-    'current текущий чат, all все области и фоновые задачи, workspace одна область, unread следующий отчёт.',
-    'current conversa atual, all todos os espaços e tarefas em segundo plano, workspace um espaço, unread próximo relatório.',
-    'current 현재 대화, all 모든 작업 공간과 백그라운드 작업, workspace 특정 공간, unread 다음 보고.',
-  ],
+  'current 当前对话，all 所有工作区和后台任务，workspace 指定工作区，unread 读下一条未读回执，latest 最近的任务摘要。':
+    [
+      'current for current chat, all for all workspaces and background tasks, workspace for one workspace, unread for the next unread receipt, latest for the most recent task summary.',
+      'current 現在の会話、all 全ワークスペースとバックグラウンド、workspace 指定、unread 次の未読、latest 最新のタスク要約。',
+      'current chat actual, all todos los espacios y tareas en segundo plano, workspace un espacio, unread siguiente informe, latest último resumen.',
+      'current discussion active, all tous les espaces et tâches de fond, workspace un espace, unread prochain rapport, latest dernier résumé.',
+      'current aktueller Chat, all alle Arbeitsbereiche und Hintergrundaufgaben, workspace ein Bereich, unread nächster Bericht, latest letzte Zusammenfassung.',
+      'current текущий чат, all все области и фоновые задачи, workspace одна область, unread следующий отчёт, latest последняя сводка.',
+      'current conversa atual, all todos os espaços e tarefas em segundo plano, workspace um espaço, unread próximo relatório, latest último resumo.',
+      'current 현재 대화, all 모든 작업 공간과 백그라운드 작업, workspace 특정 공간, unread 다음 보고, latest 최신 작업 요약.',
+    ],
   工作区: [
     'Workspaces',
     'ワークスペース',

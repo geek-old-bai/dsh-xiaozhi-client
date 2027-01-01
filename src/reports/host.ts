@@ -28,6 +28,7 @@ function visible(content: unknown) {
 export class TaskReports {
   #turns = new Map<string, Turn>()
   #queue: Receipt[] = []
+  #latest?: Receipt
   #serial = 0
   get serial() {
     return this.#serial
@@ -78,10 +79,10 @@ export class TaskReports {
           properties: {
             scope: {
               type: 'string',
-              enum: ['current', 'unread', 'all', 'workspace'],
+              enum: ['current', 'unread', 'latest', 'all', 'workspace'],
               description: reportText(
                 locale,
-                'current 当前对话，all 所有工作区和后台任务，workspace 指定工作区，unread 读下一条未读回执。',
+                'current 当前对话，all 所有工作区和后台任务，workspace 指定工作区，unread 读下一条未读回执，latest 最近的任务摘要。',
               ),
             },
             workspace: { type: 'integer', description: reportText(locale, '工作区编号，从 1 开始。') },
@@ -97,6 +98,7 @@ export class TaskReports {
             this.#locale,
             typeof args.workspace === 'number' ? args.workspace : (this.#counts?.current ?? 0),
           )
+        if (args.scope === 'latest') return this.read('latest')
         return this.read(args.scope === 'unread' ? 'unread' : 'current', signal)
       },
     )
@@ -169,7 +171,8 @@ export class TaskReports {
                       : '本轮已结束，请在电脑上查看状态。',
               }
         t.summary = undefined
-        this.#queue.push({ serial: ++this.#serial, session: id, result: t.result })
+        this.#latest = { serial: ++this.#serial, session: id, result: t.result }
+        this.#queue.push(this.#latest)
         this.#wake()
       })
     } catch (err) {
@@ -189,8 +192,9 @@ export class TaskReports {
   onChange(wake: () => void) {
     this.#wake = wake
   }
-  read(scope: 'current' | 'unread' = 'current', signal?: AbortSignal) {
+  read(scope: 'current' | 'unread' | 'latest' = 'current', signal?: AbortSignal) {
     const t = (key: keyof typeof reports) => reportText(this.#locale, key)
+    if (scope === 'latest') return this.#latest ? this.#describe(this.#latest) : t('没有未读任务回执。')
     if (scope === 'unread') {
       const item = this.#queue[0]
       if (!item) return t('没有未读任务回执。')
@@ -214,6 +218,7 @@ export class TaskReports {
     this.#stop()
     this.#unregister()
     this.#queue = []
+    this.#latest = undefined
     this.#counts = undefined
     this.#turns.clear()
     this.#focus = ''

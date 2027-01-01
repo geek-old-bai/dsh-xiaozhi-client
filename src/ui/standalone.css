@@ -348,8 +348,8 @@
   font-size: 18px;
 }
 .desk dialog .device-modes {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 12px 0;
   gap: 4px;
   border-radius: 12px;

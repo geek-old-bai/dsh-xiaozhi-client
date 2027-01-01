@@ -5,6 +5,7 @@
 import type { ServerProfile } from '../../types/ui.d.ts'
 import { validChat } from '../voice-contract.ts'
 import { recordCall, type CallReason } from '../call-history.ts'
+import { callPreferences, watchCallPreferences } from '../call-preferences.ts'
 import type { CallWindow, ComputerActivity } from '../call-window.ts'
 import { LocalReadout } from '../reports/readout.ts'
 import { followFocus, running } from '../reports/client.ts'
@@ -28,7 +29,7 @@ export type CallEvents = {
   begin(): void
   caption(speaker: 'child' | 'device', text: string): void
   retry?: VoiceSessionHooks['retry']
-  ended(message: string, activation: boolean): void
+  ended(message: string, activation: boolean, reason?: CallReason): void
 }
 type Input = (signal: AbortSignal, hooks: VoiceSessionHooks) => Promise<VoiceGate>
 /** Official voice conversation. MCP handlers run in the host. */
@@ -53,6 +54,7 @@ export class OfficialCall {
   #task = false
   #explicitTask = false
   #idleUntil = 0
+  #idleSeconds = 240
   get reconnecting() {
     return this.#recovering
   }
@@ -66,13 +68,13 @@ export class OfficialCall {
     if (this.closed || active === this.#task) return
     this.#task = active
     this.#events.taskChanged?.(active)
-    this.#idleUntil = active ? 0 : Date.now() + 90000
+    this.#idleUntil = 0
     if (this.#phase === 'ready') this.#idle()
   }
   #idle() {
     clearTimeout(this.#timeout)
-    if (this.#task || this.closed) return
-    this.#idleUntil ||= Date.now() + 90000
+    if (this.#task || this.closed || !this.#idleSeconds) return
+    this.#idleUntil ||= Date.now() + this.#idleSeconds * 1000
     this.#timeout = setTimeout(
       () => {
         if (!this.closed && this.#phase === 'ready' && !this.#task)
@@ -308,7 +310,7 @@ export class OfficialCall {
     this.#gate = undefined
     this.#reset()
     this.disconnected = this.#port.disconnect()
-    this.#events.ended(message, activation)
+    this.#events.ended(message, activation, reason)
   }
   #error(token: number) {
     if (!this.closed && token === this.#epoch)
@@ -364,10 +366,18 @@ export class OfficialCall {
     await this.#finish()
     return this.#valid(token)
   }
-  async start(mode: 'voice' | 'text' = 'voice') {
+  async start(mode: 'voice' | 'text' = 'voice', inbox?: string) {
     if (this.#connected || !this.#valid()) return
     this.#textOnly = mode === 'text'
     this.#connected = true
+    this.#idleSeconds = callPreferences().idleSeconds
+    watchCallPreferences(this.signal, () => {
+      const next = callPreferences().idleSeconds
+      if (next === this.#idleSeconds) return
+      this.#idleSeconds = next
+      this.#idleUntil = 0
+      if (this.#phase === 'ready') this.#idle()
+    })
     // Local activity is independent of MCP consent, transport and reconnects.
     followFocus(() => this.#syncTasks(), this.signal)
     this.#surface?.warm()
@@ -376,7 +386,7 @@ export class OfficialCall {
       if (!window.AudioDecoder || (!this.#textOnly && (!window.AudioEncoder || !window.AudioWorkletNode))) {
         return this.close('当前 DSH 缺少 Opus 音频支持。请升级桌面端。')
       }
-      const res = await this.#port.connect(this.#profile)
+      const res = await this.#port.connect(this.#profile, undefined, inbox)
       if (!this.#valid()) return this.close()
       if (!res.ok || !this.#format) {
         return this.close(
@@ -560,7 +570,16 @@ export class OfficialCall {
           performance.now() - this.#lastRecovery > 30000
         ) {
           void this.#recover(event.failure)
-        } else this.close(event.message, false, this.#recovering ? 'reconnectFailed' : 'transport')
+        } else
+          this.close(
+            event.message,
+            false,
+            this.#recovering
+              ? 'reconnectFailed'
+              : event.phase === 'error' && event.failure
+                ? 'transport'
+                : 'ended',
+          )
       }
       return
     }

@@ -27,18 +27,31 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
     { once: true },
   )
 
-  // The DSH main slot unmounts when switching to a conversation. Only an
-  // established sidebar call with visible controls may outlive that view.
+  // One controller per DSH window. Neither attaching it nor redrawing a view opens the mic.
   function connection(open?: () => void) {
     const owner = new AbortController()
     const signal = AbortSignal.any([owner.signal, lifetime])
-    const session = controller(core, signal)
+    const session = controller(core, signal, !!open)
     const robot = callRobot(session, open)
     window.addEventListener('pagehide', () => session.hangup(), { signal })
     return { owner, session, robot }
   }
-  let parked: ReturnType<typeof connection> | undefined
-  let unwatch: (() => void) | undefined
+  let shared: ReturnType<typeof connection> | undefined
+  let views = 0
+  function refreshRobot() {
+    if (!shared) return
+    const enabled = !current().hidden?.includes('floating')
+    if (!views && !enabled) shared.session.hangup()
+    shared.robot.enable(enabled, !views)
+  }
+  function attach(open: () => void) {
+    const link = (shared ??= connection(open))
+    refreshRobot()
+    return () => {
+      if (shared === link) shared = undefined
+      link.owner.abort()
+    }
+  }
   function mount(host: HTMLElement, options: PanelOptions, open?: () => void) {
     const sidebar = !!open
     lifetime.throwIfAborted()
@@ -46,13 +59,9 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
     if (occupied.has(host) || root.childNodes.length) throw Error('请使用空的小智界面容器。')
     occupied.add(host)
     const life = new AbortController()
-    const link = (sidebar && parked) || connection(open)
+    const link = sidebar ? (shared ??= connection(open)) : connection()
     const { session, robot } = link
-    if (sidebar) {
-      parked = undefined
-      unwatch?.()
-      unwatch = undefined
-    }
+    if (sidebar) views++
     let view: AbortController | undefined
     let previous: PanelOptions | undefined
     let pending: PanelOptions | undefined
@@ -77,8 +86,7 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
       }
       clear()
       previous = next
-      // The default main panel already owns visible in-call controls.
-      robot.enable((!sidebar || next !== defaults) && !next.hidden?.includes('floating'))
+      robot.enable(!next.hidden?.includes('floating'), false)
       const { signal } = (view = new AbortController())
       const panel: PanelContext = {
         signal,
@@ -150,17 +158,9 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
       life.abort()
       clear()
       occupied.delete(host)
-      // Mount the floating controls before retaining a background microphone.
-      if (!lifetime.aborted && sidebar && previous === defaults && !parked) robot.enable(true)
-      if (!lifetime.aborted && sidebar && robot.visible && !parked) {
-        parked = link
-        unwatch = session.subscribe((state) => {
-          if (state.phase === 'idle' && parked === link) {
-            parked = undefined
-            unwatch = undefined
-            link.owner.abort()
-          }
-        })
+      if (sidebar) {
+        views--
+        if (!lifetime.aborted) refreshRobot()
       } else link.owner.abort()
     }
     lifetime.addEventListener('abort', dispose, { once: true })
@@ -188,13 +188,17 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
       const key = Symbol()
       layers.set(key, options)
       update()
+      refreshRobot()
       return () => {
         const active = layers.has(key) && [...layers.keys()].at(-1) === key
         layers.delete(key)
-        if (active) update()
+        if (active) {
+          update()
+          refreshRobot()
+        }
       }
     },
     mount: (host, options = {}) => mount(host, options),
   }
-  return { ui, sidebar: (host: HTMLElement, open: () => void) => mount(host, current(), open) }
+  return { ui, attach, sidebar: (host: HTMLElement, open: () => void) => mount(host, current(), open) }
 }

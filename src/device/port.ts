@@ -207,7 +207,7 @@ export class DevicePort {
       timeout,
     )
   }
-  async connect(target: VoiceTarget, previous?: DevicePort): Promise<NativeResult> {
+  async connect(target: VoiceTarget, previous?: DevicePort, inbox?: string): Promise<NativeResult> {
     if (this.#started || this.closed) return { ok: false }
     this.#started = true
     try {
@@ -224,7 +224,7 @@ export class DevicePort {
                 ...base,
                 reports: true,
                 locale: current(),
-                ...(previous?.reporting ? { resume: previous.#key } : {}),
+                ...(previous?.reporting ? { resume: previous.#key } : inbox ? { resume: inbox } : {}),
               }
             : base,
           28000,

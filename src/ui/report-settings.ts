@@ -5,6 +5,24 @@
 import type { XiaozhiService } from '../service.ts'
 import { locale } from '../locale/view.ts'
 import theme from './theme.css'
+import {
+  callPreferences,
+  idleOptions,
+  saveCallPreferences,
+  watchCallPreferences,
+} from '../call-preferences.ts'
+
+export const callControls = `<div class="reportOptions">
+  <label><span>显示悬浮机器人</span><input type="checkbox" id="showRobot"></label>
+  <label><span>空闲保活</span><select id="callIdle">
+    ${idleOptions.map((seconds) => `<option value="${seconds}">${seconds === 0 ? '不因空闲挂断' : seconds < 600 ? seconds + ' 秒' : seconds / 60 + ' 分钟'}</option>`).join('')}
+  </select></label>
+  <p>任务运行时暂停计时。最后一个任务结束后重新计时。</p>
+  <p id="idleWarning" hidden>通话期间麦克风会保持开启，请在离开时挂断。</p>
+  <label><span>收到新回执时重连</span><input type="checkbox" id="resumeOnReport"></label>
+  <p>仅空闲挂断或掉线后，收到新回执会自动接通并开麦。手动挂断后不重连。</p>
+  <p id="callSaveError" role="alert" hidden>设置保存失败</p>
+</div>`
 
 export const reportControls = `<div class="reportOptions">
   <style>
@@ -25,12 +43,34 @@ export function bindReportControls(root: ShadowRoot, core: XiaozhiService, lifet
   const el = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!
   const reports = el<HTMLInputElement>('taskReports')
   const local = el<HTMLInputElement>('localReadout')
+  const show = el<HTMLInputElement>('showRobot')
+  const idle = el<HTMLSelectElement>('callIdle')
+  const reconnect = el<HTMLInputElement>('resumeOnReport')
+  function refreshCall() {
+    const prefs = callPreferences()
+    show.checked = prefs.floating
+    reconnect.checked = prefs.reconnect && !reconnect.disabled
+    idle.value = String(prefs.idleSeconds)
+    el<HTMLElement>('idleWarning').hidden = prefs.idleSeconds !== 0 && prefs.idleSeconds <= 240
+  }
+  function save(change: Parameters<typeof saveCallPreferences>[0]) {
+    const ok = saveCallPreferences(change)
+    el<HTMLElement>('callSaveError').hidden = ok
+    if (!ok) refreshCall()
+  }
+  show.onchange = () => save({ floating: show.checked })
+  reconnect.onchange = () => save({ reconnect: reconnect.checked })
+  idle.onchange = () => save({ idleSeconds: Number(idle.value) })
+  refreshCall()
+  watchCallPreferences(lifetime, refreshCall)
   const delivery = el<HTMLSelectElement>('reportDelivery')
   const policy = el<HTMLElement>('reportPolicy')
   const sync = () => {
     reports.disabled = core.taskReports.mode() === 'custom'
     local.disabled = core.taskReports.mode() !== 'client'
     local.checked = !local.disabled && core.taskReports.localReadout()
+    reconnect.disabled = !local.checked
+    reconnect.checked = local.checked && callPreferences().reconnect
     reports.checked = core.taskReports.mode() === 'client'
     delivery.disabled = !local.checked
     delivery.value = core.taskReports.delivery()
@@ -67,7 +107,7 @@ export function mountSettings(host: HTMLElement, core: XiaozhiService, open: () 
   h2{font-size:16px;font-weight:500;margin:0}
   button{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--fg);cursor:pointer;padding:6px 12px}
   button:hover{background:var(--hover)}
-  </style><section class="xzPreferences"><header><h2>任务回执</h2><button type="button">打开小智客户端</button></header>${reportControls}</section>`
+  </style><section class="xzPreferences"><header><h2>通话设置</h2><button type="button">打开小智客户端</button></header>${callControls}<h2>任务回执</h2>${reportControls}</section>`
   root.querySelector('button')!.onclick = open
   bindReportControls(root, core, life.signal)
   const unbind = locale.bind(root)

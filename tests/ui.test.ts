@@ -8,11 +8,12 @@ import type { XiaozhiService } from '../src/service.ts'
 import { controller } from '../src/ui/controller.ts'
 import { chatBody } from '../src/ui/chat/shell.ts'
 
-function fixture() {
+function fixture(shared = false) {
   const life = new AbortController()
   let eventsRef: Parameters<XiaozhiService['callCurrent']>[0] | undefined
   let taskChanged: ((value: boolean) => void) | undefined
   const ops: string[] = []
+  const resumed: string[] = []
   let settings = { word: '你好小智', wake: 'sherpa', vad: 'silero', echo: 'aec3' }
   const core = {
     defaults: settings,
@@ -31,7 +32,9 @@ function fixture() {
       eventsRef = events
       taskChanged = events.taskChanged
       return {
-        async start(mode: string) {
+        disconnected: Promise.resolve(),
+        async start(mode: string, inbox?: string) {
+          if (inbox) resumed.push(inbox)
           ops.push(mode)
           events.state('ready')
         },
@@ -48,9 +51,93 @@ function fixture() {
       }
     },
   }
-  const panel = controller(core as unknown as XiaozhiService, life.signal)
-  return { panel, life, ops, events: () => eventsRef!, task: (running: boolean) => taskChanged?.(running) }
+  const panel = controller(core as unknown as XiaozhiService, life.signal, shared)
+  return {
+    panel,
+    life,
+    ops,
+    resumed,
+    events: () => eventsRef!,
+    task: (running: boolean) => taskChanged?.(running),
+  }
 }
+
+test('仅已接通的语音因空闲或意外断线后等待新回执，取消和隐藏窗口阻止迟到的重连', async (t) => {
+  const page = Object.assign(new EventTarget(), { hidden: false })
+  const win = {} as { top?: unknown }
+  win.top = win
+  const watches: { key: string; resolve: (value: Response) => void }[] = []
+  const storage = new Map<string, string>()
+  const mocks = {
+    window: win,
+    document: page,
+    location: new URL('http://localhost:4175/'),
+    localStorage: { getItem: (k: string) => storage.get(k) ?? null },
+    fetch: async (_: string, req: RequestInit) => {
+      const { op, key } = JSON.parse(String(req.body))
+      if (op === 'standby') return new Promise<Response>((resolve) => watches.push({ key, resolve }))
+      return Response.json({ ok: true })
+    },
+  }
+  for (const [name, value] of Object.entries(mocks)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+    t.after(() =>
+      old ? void Object.defineProperty(globalThis, name, old) : void Reflect.deleteProperty(globalThis, name),
+    )
+  }
+  const tick = () => new Promise<void>((resolve) => setImmediate(resolve))
+  const f = fixture(true)
+  t.after(() => f.life.abort())
+  assert.equal(watches.length, 0)
+  await f.panel.start()
+  for (const reason of ['idle', 'transport', 'reconnectFailed'] as const) {
+    f.events().ended('', false, reason)
+    await tick()
+    assert.equal(f.panel.snapshot().awaitingReport, true)
+    const watch = watches.shift()!
+    watch.resolve(Response.json({ ok: true, pending: true }))
+    await tick()
+    assert.equal(f.resumed.at(-1), watch.key)
+    assert.equal(f.panel.snapshot().phase, 'ready')
+  }
+  f.panel.hangup()
+  await tick()
+  assert.equal(watches.length, 0)
+  for (const reason of ['manual', 'locked', 'hidden', 'ended', 'setup', 'session'] as const) {
+    await f.panel.start()
+    f.events().ended('', false, reason)
+    await tick()
+    assert.equal(watches.length, 0)
+  }
+  for (const [key, value] of [
+    ['xiaozhi-client.call.v1', JSON.stringify({ reconnect: false })],
+    ['xiaozhi-client.task-reports.v1.local-readout', 'off'],
+    ['xiaozhi-client.task-reports.v1', 'off'],
+  ] as const) {
+    storage.set(key, value)
+    await f.panel.start()
+    f.events().ended('', false, 'idle')
+    await tick()
+    assert.equal(watches.length, 0)
+    storage.delete(key)
+  }
+  for (const cancel of ['hangup', 'hidden']) {
+    await f.panel.start()
+    f.events().ended('', false, 'idle')
+    await tick()
+    if (cancel === 'hangup') f.panel.hangup()
+    else {
+      page.hidden = true
+      page.dispatchEvent(new Event('visibilitychange'))
+    }
+    watches.shift()!.resolve(Response.json({ ok: true, pending: true }))
+    await tick()
+    assert.equal(f.panel.snapshot().phase, 'idle')
+    assert.equal(f.panel.snapshot().awaitingReport, false)
+  }
+  assert.equal(f.resumed.length, 3)
+})
 
 test('任务标记只属于本次通话，挂断后忽略旧回调', async () => {
   const { panel, life, task } = fixture()

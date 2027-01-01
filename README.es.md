@@ -317,6 +317,8 @@ En el servicio oficial, los borradores se guardan en el dispositivo. Por defecto
 
 Usa `dsh_task_report` con `all` para el resumen por espacio, `workspace` con un número, `current` para el chat actual o `unread` para el siguiente informe. La cola se borra al colgar.
 
+El robot flotante permite iniciar una llamada. Puedes ocultarlo y cambiar el tiempo de inactividad de 240 segundos en los ajustes de llamada. El temporizador se reinicia al terminar todas las tareas. Tras un corte de red o un cierre por inactividad, un informe nuevo vuelve a conectar la llamada y activa el micrófono si los informes automáticos están habilitados. Colgar manualmente cancela la espera. Puedes desactivar la reconexión. Usa `latest` para consultar el último resumen.
+
 </details>
 
 <details>

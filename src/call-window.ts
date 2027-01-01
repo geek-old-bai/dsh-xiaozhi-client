@@ -3,13 +3,7 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import { voicePost } from './voice-client.ts'
-import {
-  isWindowsDesktop,
-  WINDOW_PATH,
-  WINDOW_TAG,
-  windowState,
-  type HostWindow,
-} from './window-contract.ts'
+import { isWindowsDesktop, WINDOW_PATH, WINDOW_TAG, windowState, type HostWindow } from './window-contract.ts'
 import { recordCall } from './call-history.ts'
 
 type Check = (watch: boolean, signal: AbortSignal) => Promise<HostWindow>
@@ -27,6 +21,13 @@ const check: Check = async (watch, signal) => {
 }
 export function desktopWindow(): CallWindow | undefined {
   return isWindowsDesktop() ? new CallWindow(check) : undefined
+}
+
+export async function mayResumeVoice(signal: AbortSignal) {
+  if (signal.aborted || document.hidden) return false
+  if (!isWindowsDesktop()) return true
+  const state = await check(false, signal)
+  return !signal.aborted && !document.hidden && (state === 'front' || state === 'shown')
 }
 
 /** Only a real CUA tool event in this live conversation arms a handoff.

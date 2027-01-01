@@ -249,12 +249,20 @@ export function createDeviceHandler(
   let link: VoiceLink | undefined
   // Only the same live panel can resume its read-only inbox during a socket replacement.
   let held:
-    | { key: string; destination: string; reports: TaskReports; timer: ReturnType<typeof setTimeout> }
+    | {
+        key: string
+        destination: string
+        reports: TaskReports
+        timer: ReturnType<typeof setTimeout>
+        standby?: boolean
+        wake?: () => void
+      }
     | undefined
   function releaseHeld(resume?: unknown, destination?: string) {
     if (!held) return
     const prior = held
     held = undefined
+    prior.wake?.()
     clearTimeout(prior.timer)
     if (resume === prior.key && destination === prior.destination) return prior.reports
     prior.reports.close()
@@ -283,6 +291,63 @@ export function createDeviceHandler(
         return
       const exact = (...keys: string[]) =>
         Object.keys(msg).every((k) => k === 'op' || k === 'key' || keys.includes(k))
+      if (op === 'standbyOff' && exact()) {
+        if (held?.standby && held.key === key) releaseHeld()
+        return { ok: true }
+      }
+      // Local long poll. No OTA, device lease, microphone or report content in this response.
+      if (op === 'standby' && exact('target', 'locale')) {
+        const target = destination(msg.target)
+        if (
+          !extension ||
+          !target ||
+          (target !== 'official' && !target.selfHosted) ||
+          (link && !link.closed) ||
+          signal.aborted
+        )
+          return { ok: false }
+        const address = JSON.stringify(target)
+        if (!held) {
+          try {
+            const reports = new TaskReports(
+              extension.registry,
+              extension.subscribe,
+              () => {
+                if (held?.key === key) held.wake?.()
+              },
+              language(msg.locale),
+            )
+            held = {
+              key,
+              destination: address,
+              reports,
+              standby: true,
+              timer: setTimeout(() => releaseHeld(), 60000).unref(),
+            }
+          } catch {
+            return { ok: false }
+          }
+        }
+        const inbox = held
+        if (!inbox.standby || inbox.key !== key || inbox.destination !== address || inbox.wake)
+          return { ok: false }
+        inbox.timer.refresh()
+        if (!inbox.reports.unread)
+          await new Promise<void>((resolve) => {
+            const wake = () => {
+              clearTimeout(timer)
+              signal.removeEventListener('abort', wake)
+              inbox.wake = undefined
+              resolve()
+            }
+            const timer = setTimeout(wake, 12000)
+            inbox.wake = wake
+            signal.addEventListener('abort', wake, { once: true })
+          })
+        if (signal.aborted || held !== inbox) return { ok: false }
+        inbox.timer.refresh()
+        return { ok: true, pending: inbox.reports.unread > 0 }
+      }
       if (op === 'connect') {
         const target = destination(msg.target)
         if (

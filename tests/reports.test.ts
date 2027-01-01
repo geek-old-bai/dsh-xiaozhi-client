@@ -133,7 +133,7 @@ test('only an active MCP query may take a receipt, preserving other chats and fa
     () => {},
   )
   const packets: unknown[] = []
-  const turn = new DeviceTurn(
+  let turn = new DeviceTurn(
     'unit',
     (data) => packets.push(typeof data === 'string' ? JSON.parse(data) : data),
     () => {},
@@ -289,6 +289,54 @@ test('only an active MCP query may take a receipt, preserving other chats and fa
   assert.equal(s.active(), false)
   assert.equal(registry.get(reportTool), undefined)
   await op('disconnect')
+  const target = { kind: 'official' }
+  // A failed MCP socket write closes its instance. A new call gets a fresh protocol.
+  turn = new DeviceTurn(
+    'unit',
+    () => {},
+    () => {},
+    new DeviceMcp(
+      'unit',
+      registry,
+      format,
+      (data) => replies.push(JSON.parse(data).payload),
+      () => {},
+    ),
+  )
+  const watch = crypto.randomUUID()
+  const waiting = op('standby', { key: watch, target })
+  await tick()
+  assert.ok(s.active())
+  assert.equal((await op('standby', { target })).ok, false)
+  s.complete('background', 50, '小熊换了蓝外套。')
+  assert.deepEqual(await waiting, { ok: true, pending: true })
+  s.complete('main', 100, '苹果画好了。')
+  key = crypto.randomUUID()
+  assert.ok((await op('connect', { target, reports: true, resume: watch })).reports)
+  await op('standbyOff', { key: watch })
+  await op('focus', { session: 'main', running: false })
+  assert.equal((await op('next')).unreadReports, 2)
+  assert.match((await op('localReport', { after: 0 })).text, /后台对话.*蓝外套/)
+  rpc('tools/list')
+  for (const [n, scope, text] of [
+    [1, 'latest', /当前对话.*苹果/],
+    [2, 'unread', /后台对话.*蓝外套/],
+    [3, 'unread', /当前对话.*苹果/],
+    [4, 'latest', /当前对话.*苹果/],
+  ] as const) {
+    await begin(n)
+    query(scope)
+    await tick()
+    assert.match(result(), text)
+    await op('abort', { turn: n })
+  }
+  await op('disconnect')
+  const next = op('standby', { key: watch, target })
+  await tick()
+  await op('standbyOff', { key: watch })
+  assert.equal((await next).ok, false)
+  assert.equal(s.active(), false)
+  assert.equal(registry.get(reportTool), undefined)
 })
 
 test('按工作区汇总所有会话，区分同目录工作区、后台、归档、空白与非目录成员', () => {

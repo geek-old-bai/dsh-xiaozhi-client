@@ -12,6 +12,7 @@ type ReactHost = {
   useEffect(setup: () => Dispose | void, dependencies: unknown[]): void
 }
 export type SidebarHost = {
+  effect(setup: () => Dispose, name: string): unknown
   slots: {
     inject(slot: string, register: () => Dispose): unknown
     register(slot: Record<string, unknown>, component: (props: { close?: () => void }) => unknown): Dispose

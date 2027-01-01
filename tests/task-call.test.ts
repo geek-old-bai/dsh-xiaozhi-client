@@ -7,6 +7,7 @@ import test, { type TestContext } from 'node:test'
 import { setImmediate as flush } from 'node:timers/promises'
 import { OfficialCall, type CallPhase } from '../src/device/live-call.ts'
 import { trackFocus, taskReports } from '../src/reports/client.ts'
+import { callPreferences, saveCallPreferences } from '../src/call-preferences.ts'
 import type { VoiceGate, VoiceSessionHooks } from '../src/audio/gate.ts'
 
 async function connected(
@@ -180,15 +181,28 @@ test('旧宿主未提供回执序号时只更新本地计数，空闲时不发�
   release()
 })
 
-test('当前任务超过九十秒仍保持通话，完成后才开始完整九十秒，重复状态通知不续期', async (t) => {
+test('任务期间保活，结束后完整计时 240 秒，重复通知不续期', async (t) => {
   const { call } = await connected(t)
   t.mock.timers.tick(81000)
   call.taskRunning(true)
   t.mock.timers.tick(360000)
   assert.equal(call.closed, false)
   call.taskRunning(false)
-  t.mock.timers.tick(89999)
+  t.mock.timers.tick(239999)
   call.taskRunning(false)
+  assert.equal(call.closed, false)
+  t.mock.timers.tick(1)
+  assert.equal(call.closed, true)
+})
+test('长期保活可实时切换，隐藏悬浮机器人不重置时限', async (t) => {
+  const { call } = await connected(t)
+  assert.equal(callPreferences().idleSeconds, 240)
+  saveCallPreferences({ idleSeconds: 0 })
+  t.mock.timers.tick(86400000)
+  assert.equal(call.closed, false)
+  saveCallPreferences({ idleSeconds: 3600 })
+  t.mock.timers.tick(3599999)
+  saveCallPreferences({ floating: false })
   assert.equal(call.closed, false)
   t.mock.timers.tick(1)
   assert.equal(call.closed, true)
@@ -206,7 +220,7 @@ test('重连期间停止收音，保留原音轨，不重放旧轮也不延长�
   assert.ok(!f.call.reconnecting)
   assert.equal(f.opens(), 1)
   assert.deepEqual(f.ops, ['connect', 'disconnect', 'connect'])
-  t.mock.timers.tick(19400)
+  t.mock.timers.tick(169400)
   assert.ok(f.call.closed)
 })
 for (const cause of ['manual', 'session', 'lock', 'ended', 'rejected', 'failure', 'repeated']) {
@@ -266,7 +280,7 @@ for (const mode of ['off', 'custom', 'client'] as const) {
     t.mock.timers.tick(120000)
     assert.equal(f.call.closed, false)
     f.call.taskRunning(false)
-    t.mock.timers.tick(89999)
+    t.mock.timers.tick(239999)
     notify()
     assert.equal(f.call.closed, false)
     t.mock.timers.tick(1)

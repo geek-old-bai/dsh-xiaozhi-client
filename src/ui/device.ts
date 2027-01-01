@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
-import { reportControls } from './report-settings.ts'
+import { callControls, reportControls } from './report-settings.ts'
 import { updatePane } from './updates.ts'
 import { icon } from './icons.ts'
 import { attachCall } from './call.ts'
@@ -18,6 +18,7 @@ export const deviceDialog = ` <dialog id="device" aria-labelledby="deviceTitle">
   <div class="device-modes" role="group" aria-label="小智设备设置">
     <button id="localTab" aria-pressed="true" aria-controls="localPane">本机测试</button>
     <button id="activationTab" aria-pressed="false" aria-controls="activationPane">设备激活</button>
+    <button id="callTab" aria-pressed="false" aria-controls="callPane">通话设置</button>
     <button id="reportsTab" aria-pressed="false" aria-controls="reportsPane">任务回执</button>
     <button id="officialTab" aria-pressed="false" aria-controls="officialPane">官方 OTA</button>
     <button id="updatesTab" aria-pressed="false" aria-controls="updatesPane">版本更新</button>
@@ -44,6 +45,7 @@ export const deviceDialog = ` <dialog id="device" aria-labelledby="deviceTitle">
   </section>
   ${activationTemplate}
   ${officialTemplate}
+  <section id="callPane" aria-labelledby="callTab" hidden>${callControls}</section>
   <section id="reportsPane" aria-labelledby="reportsTab" hidden>${reportControls}</section>
   ${updatePane}
  </dialog>

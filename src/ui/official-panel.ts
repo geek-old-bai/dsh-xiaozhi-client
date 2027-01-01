@@ -121,8 +121,7 @@ export function attachOfficial(
       fields.hidden = false
     }
     const when = new Date(report.checkedAt).toLocaleString('zh-CN', { hour12: false })
-    time.textContent =
-      (cached ? '上次查询' : '本次查询') + ' · ' + when + ' · ' + report.elapsedMs + ' 毫秒'
+    time.textContent = (cached ? '上次查询' : '本次查询') + ' · ' + when + ' · ' + report.elapsedMs + ' 毫秒'
     time.hidden = report.state === 'failed' && report.reason === 'busy'
   }
   async function run(live: boolean) {
@@ -153,13 +152,13 @@ export function attachOfficial(
       if (task === job) reset()
     }
   }
-  type Pane = 'local' | 'official' | 'activation' | 'reports' | 'updates'
+  type Pane = 'local' | 'official' | 'activation' | 'call' | 'reports' | 'updates'
   function switchPane(next: Pane) {
     if (!el(next + 'Pane').hidden) return
     reset()
     if (next === 'activation' || next === 'official') stopCall()
 
-    for (const name of ['local', 'official', 'activation', 'reports', 'updates']) {
+    for (const name of ['local', 'official', 'activation', 'call', 'reports', 'updates']) {
       el(name + 'Pane').hidden = next !== name
       button(name + 'Tab').setAttribute('aria-pressed', String(next === name))
     }
@@ -169,6 +168,7 @@ export function attachOfficial(
     if (next === 'official') void run(false)
   }
   button('reportsTab').onclick = () => switchPane('reports')
+  button('callTab').onclick = () => switchPane('call')
   button('updatesTab').onclick = () => switchPane('updates')
   button('localTab').onclick = () => switchPane('local')
   button('officialTab').onclick = () => switchPane('official')

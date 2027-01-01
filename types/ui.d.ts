@@ -40,6 +40,8 @@ export interface PanelState extends VoiceOptions {
   server: Readonly<ServerProfile>
   /** Local activity flag. Independent of sharing task reports. */
   taskRunning?: boolean
+  /** A local receipt listener is armed. The microphone is off. */
+  awaitingReport?: boolean
   /** Local playback leaves the official MCP inbox intact. */
   localReading?: boolean
   unreadReports?: number

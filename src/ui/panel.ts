@@ -243,7 +243,8 @@ export function defaultPanel(
     button('chatActivate').hidden = hidden.has('binding') || !s.message.includes('设备绑定')
     controls.start.hidden = !idle && !(s.typed && s.phase === 'ready')
     controls.start.disabled = busy
-    controls.hangup.hidden = idle
+    controls.hangup.hidden = idle && !s.awaitingReport
+    controls.hangup.textContent = s.awaitingReport ? '取消重连' : (options.labels?.hangup ?? '断开')
     controls.wake.hidden = s.typed || s.phase !== 'ready' || !s.armed
     controls.interrupt.hidden = !s.localReading && s.phase !== 'waiting' && s.phase !== 'speaking'
     input.disabled = busy || !(idle || s.phase === 'ready')

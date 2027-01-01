@@ -72,8 +72,24 @@ section,
   color: white;
   background: #087f60;
 }
-#face[data-text='true'] span {
+#face[data-badge='keyboard'] span {
   background: #3764d4;
+}
+#face[data-badge='micOff'] span,
+#task[data-phase='offline'] b:before {
+  background: #65748a;
+}
+:host([data-compact]) #face > svg {
+  display: none;
+}
+:host([data-compact]) #face span {
+  position: static;
+  width: 35px;
+  height: 35px;
+}
+:host([data-compact]) #face span svg {
+  width: 20px;
+  height: 20px;
 }
 #task {
   position: absolute;
@@ -90,6 +106,10 @@ section,
 }
 #task b {
   font-weight: 500;
+}
+#task[data-phase='offline'] {
+  pointer-events: auto;
+  cursor: pointer;
 }
 #task small {
   display: block;

@@ -34,6 +34,8 @@ function translate(source: string, extra: Dictionary): string {
   if (plain.endsWith(' (Esc)')) return text(plain.slice(0, -6), extra) + ' (Esc)'
   const timer = /^本机 (\d+:\d+) 后隐藏$/.exec(plain)
   if (timer) return text('本机 {time} 后隐藏', extra).replace('{time}', timer[1])
+  const minutes = /^(\d+) 分钟$/.exec(plain)
+  if (minutes) return minutes[1] + ' min'
   const unit = /^(\d+(?:\.\d+)?) (毫秒|秒)$/.exec(plain)
   if (unit) return unit[1] + (unit[2] === '秒' ? ' s' : ' ms')
   if (plain.startsWith('下载 ')) return text('下载', extra) + ' ' + text(plain.slice(3), extra)
