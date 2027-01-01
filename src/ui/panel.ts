@@ -4,10 +4,11 @@
 
 import type { PanelContext, PanelOptions, VoicePhase } from '../../types/ui.d.ts'
 import type { XiaozhiService } from '../service.ts'
+import { switcher, bindServer } from './server.ts'
 import { bindUpdates } from './updates.ts'
 import { deviceDialog, attachDevice } from './device.ts'
 import { audioEntry, audioBanner, audioDialog, attachAudioSettings } from './audio/settings.ts'
-import { icon } from './art.ts'
+import { icon } from './icons.ts'
 import { chatBody } from './chat/shell.ts'
 import base from './panel.css'
 import chat from './chat/panel.css'
@@ -36,7 +37,7 @@ const template = `<style>${base}${chat}${theme}${standalone}
 <section class="desk" data-stage="ready" data-ready="true" data-view="default" data-skin="dsh" data-chat="xiaozhi" aria-label="小智客户端">
 <div class="wrap">
 <header class="head">
-  <div class="chatChannels" role="group" aria-label="对话对象"><button id="chatXiao" aria-pressed="true">${icon('device', 17)}<span>小智官方</span></button></div>
+  <div class="chatChannels" role="group" aria-label="对话对象"><button id="chatXiao" aria-haspopup="dialog" title="切换服务">${icon('device', 17)}<span>小智官方</span>${icon('chevron', 12)}</button></div>
   <p id="chatStatus" role="status"></p>
   <div class="tools">
     <button id="chatClear" title="清空当前列表" aria-label="清空当前列表">${icon('broom', 17)}</button>
@@ -51,7 +52,7 @@ ${audioBanner}
   ${chatBody()}
   <div id="chatExamples" aria-label="试试这些问题"></div>
 </section></div></div>
-${deviceDialog}${audioDialog}
+${switcher}${deviceDialog}${audioDialog}
 </section>`
 
 export function defaultPanel(
@@ -68,12 +69,18 @@ export function defaultPanel(
   const privacy = el('#chatPrivacy')
   const original = privacy.textContent
   const sync = () => {
-    if (!options.slots?.footer)
-      privacy.textContent =
-        locale.text(original ?? '') +
-        (core.taskReports.mode() === 'client'
-          ? ' ' + locale.text('回执仅在小智调用工具查询时发送，可在「小智设备 → 官方 OTA」关闭。')
-          : '')
+    if (options.slots?.footer) return
+    if (panel.snapshot().server.kind === 'selfHosted') {
+      privacy.textContent = locale.text(
+        '文字和语音发往自建服务。开启回执朗读时，脱敏摘要会发给该服务并写入对话历史。',
+      )
+      return
+    }
+    privacy.textContent =
+      locale.text(original ?? '') +
+      (core.taskReports.mode() === 'client'
+        ? ' ' + locale.text('回执仅在小智调用工具查询时发送，可在「小智设备 → 官方 OTA」关闭。')
+        : '')
   }
   sync()
   signal.addEventListener('abort', locale.subscribe(sync), { once: true })
@@ -118,7 +125,7 @@ export function defaultPanel(
     examples = el('#chatExamples'),
     scroll = el('#chatScroll'),
     messages = el('#chatList')
-  button('chatXiao').onclick = () => input.focus()
+  bindServer(root, panel, options)
   button('chatActivate').onclick = () => button('connection').click()
   const clear = el('#chatClearNote')
   button('chatClear').onclick = () => {
@@ -133,13 +140,32 @@ export function defaultPanel(
   }
   form.hidden = hidden.has('text')
   messages.hidden = hidden.has('transcript')
+  let submitting = false
   function count() {
     el('#chatCount').textContent = input.value.length + ' / 120'
-    send.disabled = true
+    send.disabled =
+      submitting || input.disabled || !input.value.trim() || panel.snapshot().server.kind !== 'selfHosted'
   }
   input.oninput = count
-  // The public device protocol exposes a wake-word notification, not a chat frame.
-  form.onsubmit = (e) => e.preventDefault()
+  input.onkeydown = (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !send.disabled) {
+      event.preventDefault()
+      form.requestSubmit()
+    }
+  }
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+    if (send.disabled) return
+    const draft = input.value
+    submitting = true
+    count()
+    try {
+      if ((await panel.send(draft)) && input.value === draft) input.value = ''
+    } finally {
+      submitting = false
+      if (!signal.aborted) count()
+    }
+  }
   for (const text of ['陪我练习英语口语', '讲一个关于星星的故事', '给我安排今天的学习']) {
     const b = document.createElement('button')
     b.textContent = text
@@ -158,6 +184,13 @@ export function defaultPanel(
   panel.subscribe((s) => {
     const idle = s.phase === 'idle',
       busy = s.binding === 'checking'
+    if (latest?.server !== s.server) {
+      sync()
+      input.placeholder = locale.text(
+        s.server.kind === 'selfHosted' ? '输入文字，按回车发送' : '本机草稿，暂不能发送…',
+      )
+      input.setAttribute('aria-label', input.placeholder)
+    }
     desk.dataset.cloud = idle ? 'off' : s.phase
     el('#chatReceipts').hidden = !s.unreadReports
     el('#chatReceipts b').textContent = String(s.unreadReports ?? 0)
@@ -172,7 +205,7 @@ export function defaultPanel(
       s.message || (s.armed && s.phase === 'ready' ? '请说“' + s.word + '”，或点按唤醒。' : '')
     el('#chatHint').hidden = !el('#chatHint').textContent
     button('chatActivate').hidden = hidden.has('binding') || !s.message.includes('设备绑定')
-    controls.start.hidden = !idle
+    controls.start.hidden = !idle && !(s.typed && s.phase === 'ready')
     controls.start.disabled = busy
     controls.hangup.hidden = idle
     controls.wake.hidden = s.typed || s.phase !== 'ready' || !s.armed

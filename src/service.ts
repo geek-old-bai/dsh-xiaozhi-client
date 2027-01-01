@@ -442,12 +442,13 @@ export function createXiaozhiService(
     },
     ota: createOtaClient(lifetime),
     createPort: (onEvent: (event: BrowserEvent) => void) => new DevicePort(onEvent),
-    callCurrent: (events: CallEvents) => {
+    callCurrent: (events: CallEvents, profile?: import('../types/ui.d.ts').ServerProfile) => {
       const surface = read().cuaContinue ? desktopWindow() : undefined
       const call = new OfficialCall(
         (signal, hooks) => openVoice(signal, hooks, undefined, surface),
         events,
         surface,
+        profile,
       )
       const stop = () => call.close('', false, 'unloaded')
       lifetime.addEventListener('abort', stop, { once: true })

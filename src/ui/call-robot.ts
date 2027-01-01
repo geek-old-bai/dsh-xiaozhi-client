@@ -4,7 +4,7 @@
 
 import type { PanelContext, PanelState } from '../../types/ui.d.ts'
 import { locale } from '../locale/view.ts'
-import { icon } from './art.ts'
+import { icon } from './icons.ts'
 import styles from './call-robot.css'
 
 // Same client artwork as the Skydive card, rendered without a React dependency.
@@ -77,7 +77,11 @@ function mountRobot(panel: PanelContext, open?: () => void) {
   } catch {}
   function place() {
     const x = clamp(point ? point.x * innerWidth : innerWidth - 82, 10, innerWidth - 68)
-    const y = clamp(point ? point.y * innerHeight : innerHeight - 220, 38, innerHeight - 68)
+    const y = clamp(
+      point ? point.y * innerHeight : innerHeight - (innerWidth < 560 || panel.snapshot().typed ? 315 : 220),
+      38,
+      innerHeight - 68,
+    )
     host.style.left = Math.round(x) + 'px'
     host.style.top = Math.round(y) + 'px'
     host.toggleAttribute('data-left', x < innerWidth / 2)
@@ -146,7 +150,7 @@ function mountRobot(panel: PanelContext, open?: () => void) {
     const [mode, label] = pose(state)
     bot.dataset.xzBot = mode
     const text = locale.text
-    const message = text('小智官方') + ' · ' + text(label)
+    const message = text(state.server?.kind === 'selfHosted' ? '自建服务' : '小智官方') + ' · ' + text(label)
     const unread = state.unreadReports ?? 0
     const active = [
       state.taskRunning ? text('DSH 任务进行中') : '',
@@ -192,6 +196,7 @@ export function callRobot(panel: PanelContext, open?: () => void) {
   function sync(state: Readonly<PanelState>) {
     const key = [
       state.phase,
+      state.server?.kind,
       state.typed,
       state.armed,
       state.localReading,

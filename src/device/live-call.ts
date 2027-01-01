@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import type { ServerProfile } from '../../types/ui.d.ts'
+import { validChat } from '../voice-contract.ts'
 import { recordCall, type CallReason } from '../call-history.ts'
 import type { CallWindow, ComputerActivity } from '../call-window.ts'
 import { LocalReadout } from '../reports/readout.ts'
@@ -45,6 +47,7 @@ export class OfficialCall {
   #finishAck?: Promise<unknown>
   #interrupted = false
   #connected = false
+  disconnected: Promise<void> = Promise.resolve()
   #recovering = false
   #lastRecovery = -Infinity
   #task = false
@@ -101,7 +104,17 @@ export class OfficialCall {
   computer(event: ComputerActivity) {
     if (!this.closed && this.#gate) this.#surface?.computer(event)
   }
-  constructor(open: Input, events: CallEvents, surface?: CallWindow) {
+  #profile: ServerProfile
+  #announcement = 0
+  #typedTurn = false
+  #audioGuard?: ReturnType<typeof setTimeout>
+  constructor(
+    open: Input,
+    events: CallEvents,
+    surface?: CallWindow,
+    profile: ServerProfile = { kind: 'official' },
+  ) {
+    this.#profile = { ...profile }
     this.#surface = surface
     this.#events = events
     this.#open = open
@@ -122,6 +135,17 @@ export class OfficialCall {
         )
           return
         return gate.playback
+      },
+      announce: (serial) => {
+        if (!this.#port.canAnnounce) return false
+        this.#announcement = serial
+        this.#state('waiting')
+        const token = this.#epoch
+        this.#audioGuard = setTimeout(() => this.#fallback(token), 8000)
+        void this.#port.announce(serial).then((reply) => {
+          if (!reply.ok) this.#fallback(token)
+        })
+        return true
       },
       get: (after) => this.#port.localReport(after),
       reading: (active) => {
@@ -182,12 +206,14 @@ export class OfficialCall {
         (phase === 'waiting' || phase === 'speaking') &&
         this.#valid() &&
         !this.#port.closed &&
-        this.#gate
+        (this.#gate || this.#textOnly)
       ) {
         // No task cancellation and no replay of audio, transcripts or tool results.
         // A healthy socket can accept another listen after this turn's abort.
         recordCall('timeout')
+        const typed = this.#typedTurn
         this.#interrupt(false, true)
+        if (typed) this.#events.reportNotice?.('自建服务未回复，未自动重发。')
         if (!this.closed) this.#events.recovered?.()
         return
       }
@@ -198,7 +224,16 @@ export class OfficialCall {
       )
     }, seconds * 1000)
   }
+  #fallback(token: number) {
+    if (!this.#valid(token) || !this.#announcement || this.#player?.audible) return
+    const serial = this.#announcement
+    this.#interrupt(false, false)
+    this.#reports.fallback(serial)
+  }
   #reset() {
+    clearTimeout(this.#audioGuard)
+    this.#announcement = 0
+    this.#typedTurn = false
     this.#epoch++
     this.#finishAck = undefined
     this.#encoder?.close()
@@ -261,7 +296,7 @@ export class OfficialCall {
     this.#capture.abort()
     this.#gate = undefined
     this.#reset()
-    void this.#port.disconnect()
+    this.disconnected = this.#port.disconnect()
     this.#events.ended(message, activation)
   }
   #error(token: number) {
@@ -269,9 +304,36 @@ export class OfficialCall {
       this.close('小智通话中断，请检查网络后再拨。', false, 'transport')
   }
   #textOnly = false
-  async sendText(_text: string) {
-    if (this.#valid()) this.#events.reportNotice?.(unsupportedText)
-    return false
+  async sendText(text: string) {
+    if (!this.#valid()) return false
+    if (this.#profile.kind !== 'selfHosted' || !this.#port.canSendText) {
+      this.#events.reportNotice?.(
+        this.#profile.kind === 'official' ? unsupportedText : '自建服务未启用文字对话。',
+      )
+      return false
+    }
+    if (
+      !validChat(text) ||
+      this.#phase !== 'ready' ||
+      this.#recovering ||
+      this.#port.waking ||
+      this.#localReading ||
+      this.#gate?.speaking ||
+      this.#gate?.state === 'checking'
+    )
+      return false
+    this.#reset()
+    const token = this.#epoch
+    this.#typedTurn = true
+    this.#events.begin()
+    this.#events.caption('child', text.trim())
+    this.#state('waiting')
+    const result = await this.#port.sendText(text.trim())
+    if (!result.ok && this.#valid(token)) {
+      this.#interrupt(false, false)
+      this.#events.reportNotice?.('文字发送失败，已保留草稿。')
+    }
+    return result.ok
   }
   async sendPcm(pcm: Int16Array) {
     if (
@@ -303,7 +365,7 @@ export class OfficialCall {
       if (!window.AudioDecoder || (!this.#textOnly && (!window.AudioEncoder || !window.AudioWorkletNode))) {
         return this.close('当前 DSH 缺少 Opus 音频支持。请升级桌面端。')
       }
-      const res = await this.#port.connect({ kind: 'official' })
+      const res = await this.#port.connect(this.#profile)
       if (!this.#valid()) return this.close()
       if (!res.ok || !this.#format) {
         return this.close(
@@ -426,10 +488,12 @@ export class OfficialCall {
       if (!this.#valid(token)) return
       await this.#player?.drain()
       if (!this.#valid(token)) return
+      const silent = this.#announcement && !this.#player?.audible ? this.#announcement : 0
       this.#port.drained()
       this.#interrupted = false
       this.#reset()
       this.#state('ready')
+      if (silent) this.#reports.fallback(silent)
     } catch {
       this.#error(token)
     }
@@ -454,7 +518,7 @@ export class OfficialCall {
       await new Promise<void>((done) => setTimeout(done, 600))
       if (!this.#valid(token)) return this.close()
       const next = (this.#port = this.#newPort())
-      const result = await next.connect({ kind: 'official' }, previous)
+      const result = await next.connect(this.#profile, previous)
       if (!this.#valid(token)) return this.close()
       if (!result.ok || !this.#format || next.closed)
         return this.close(
@@ -499,6 +563,7 @@ export class OfficialCall {
     const token = this.#epoch
     try {
       if (event.type === 'caption') {
+        if (this.#announcement || (this.#typedTurn && event.speaker === 'child')) return
         const text = event.text.trim()
         if (!text) return
         this.#events.caption(event.speaker, text)

@@ -3,16 +3,15 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 export const labels = {
-  '空闲时用本机声音朗读 DSH 回执（含后台任务）': [
-    'Read DSH results locally while idle, including background tasks',
-    '待機中に端末で DSH の結果を読み上げる（バックグラウンドを含む）',
-    'Leer en local los resultados de DSH al estar libre, incluidos los de segundo plano',
-    'Lire localement les résultats DSH pendant les pauses, y compris ceux en arrière-plan',
-    'DSH-Ergebnisse in Pausen lokal vorlesen, auch für Hintergrundaufgaben',
-    'Читать результаты DSH локально в паузах, включая фоновые задачи',
-    'Ler resultados do DSH localmente nas pausas, incluindo tarefas em segundo plano',
-    '대기 중 기기에서 DSH 결과 읽기 (백그라운드 작업 포함)',
-  ],
+  '切换服务': ["Switch server","サーバーを切り替え","Cambiar servidor","Changer de serveur","Server wechseln","Выбрать сервер","Alternar servidor","서버 전환"],
+  '自建服务': ["Self-hosted","自前サーバー","Servidor propio","Auto-hébergé","Eigener Server","Свой сервер","Servidor próprio","자체 서버"],
+  'OTA 地址': ["OTA URL","OTA アドレス","URL de OTA","URL OTA","OTA-Adresse","Адрес OTA","URL da OTA","OTA 주소"],
+  '输入文字，按回车发送': ["Type a message and press Enter","入力して Enter で送信","Escribe y pulsa Intro","Saisissez un message et appuyez sur Entrée","Nachricht mit Enter senden","Введите текст и нажмите Enter","Digite e pressione Enter","입력 후 Enter로 전송"],
+  '文字和语音发往自建服务。开启回执朗读时，脱敏摘要会发给该服务并写入对话历史。': ["Text and voice go to your server. When readouts are enabled, filtered summaries go there too and enter the conversation history.","テキストと音声は自前サーバーに送信されます。読み上げを有効にすると、機密情報を除いた要約も送信され、会話履歴に残ります。","El texto y la voz van a tu servidor. La lectura también envía los resúmenes filtrados al historial de chat.","Le texte et la voix vont à votre serveur. La lecture envoie aussi les résumés filtrés et les ajoute à l’historique.","Text und Sprache gehen an Ihren Server. Beim Vorlesen werden gefilterte Zusammenfassungen gesendet und im Chatverlauf gespeichert.","Текст и голос поступают на ваш сервер. При озвучке отфильтрованные сводки также передаются и сохраняются в истории.","Texto e voz vão para seu servidor. A leitura também envia resumos filtrados e os adiciona ao histórico.","텍스트와 음성은 자체 서버로 전송됩니다. 읽기를 켜면 필터링된 요약도 서버로 전송되고 대화 기록에 남습니다."],
+  '请检查 OTA 地址。公网请使用 HTTPS，路径以 /xiaozhi/ota/ 结尾。': ["Check the OTA URL. Use HTTPS for public servers and end the path with /xiaozhi/ota/.","OTA のパスは /xiaozhi/ota/ で終わります。公開サーバーには HTTPS が必要です。","Usa /xiaozhi/ota/ al final y HTTPS en Internet.","Terminez par /xiaozhi/ota/ et utilisez HTTPS sur Internet.","Pfadende /xiaozhi/ota/ und im Internet HTTPS verwenden.","Путь должен оканчиваться на /xiaozhi/ota/. Для внешних серверов нужен HTTPS.","Use /xiaozhi/ota/ no fim e HTTPS na Internet.","경로는 /xiaozhi/ota/로 끝나야 합니다. 공용 서버는 HTTPS를 사용하세요."],
+  '自建服务未回复，未自动重发。': ["No reply from your server. No retry was sent.","応答がありません。再送していません。","Sin respuesta ni reenvío.","Pas de réponse ni de renvoi.","Keine Antwort. Nicht erneut gesendet.","Нет ответа. Повторной отправки не было.","Sem resposta ou reenvio.","서버 응답이 없어 재전송하지 않았습니다."],
+  '文字发送失败，已保留草稿。': ["Send failed. Draft kept.","送信失敗。下書きを保持しました。","Error al enviar. Borrador guardado.","Échec de l’envoi. Brouillon conservé.","Fehler beim Senden. Entwurf behalten.","Ошибка отправки. Черновик сохранён.","Falha no envio. Rascunho mantido.","전송 실패. 초안을 유지합니다."],
+  '空闲时朗读 DSH 回执（含后台任务）': ["Read DSH results while idle, including background tasks","待機中に DSH の結果を読み上げる（バックグラウンドを含む）","Leer resultados de DSH en pausas, incluidos los de segundo plano","Lire les résultats DSH pendant les pauses, y compris en arrière-plan","DSH-Ergebnisse in Pausen vorlesen, auch für Hintergrundaufgaben","Читать результаты DSH в паузах, включая фоновые задачи","Ler resultados DSH nas pausas, incluindo tarefas em segundo plano","대기 중 DSH 결과 읽기 (백그라운드 작업 포함)"],
   '本机正在朗读 DSH 回执': [
     'Reading DSH results locally', '端末で DSH の結果を読み上げ中', 'Leyendo resultados de DSH en local',
     'Lecture locale des résultats DSH', 'Lokale Ausgabe der DSH-Ergebnisse',

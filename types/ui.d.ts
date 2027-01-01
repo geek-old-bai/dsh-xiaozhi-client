@@ -12,6 +12,12 @@ export interface TaskReportsUI {
   use(mode: ReportMode): () => void
   subscribe(listener: (mode: ReportMode) => void): () => void
 }
+export type ServerProfile =
+  | { kind: 'official' }
+  | {
+      kind: 'selfHosted'
+      ota: string
+    }
 export type VoicePhase =
   | 'idle'
   | 'preparing'
@@ -29,6 +35,7 @@ export interface VoiceOptions {
 export interface PanelState extends VoiceOptions {
   phase: VoicePhase
   typed: boolean
+  server: Readonly<ServerProfile>
   /** Local activity flag. Independent of sharing task reports. */
   taskRunning?: boolean
   /** Local playback leaves the official MCP inbox intact. */
@@ -49,6 +56,8 @@ export interface PanelContext {
   readonly signal: AbortSignal
   snapshot(): Readonly<PanelState>
   subscribe(listener: (state: Readonly<PanelState>) => void): () => void
+  /** Changes are accepted only when disconnected. */
+  selectServer(profile: ServerProfile): boolean
   start(): Promise<void>
   /** Returns false without dialing when the official protocol has no text input. */
   send(text: string): Promise<boolean>

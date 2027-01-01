@@ -9,7 +9,15 @@ import { DeviceError, loadIdentity, localAddress, type Identity, type Target } f
 import type { DeviceEvent, Status } from './session.ts'
 import type { BrowserEvent } from '../native.ts'
 import { officialIdentity } from '../official.ts'
-import { DEVICE_TAG, isRecord, maxDeviceBody, plainAudio, validWakeWord } from '../voice-contract.ts'
+import {
+  DEVICE_TAG,
+  isRecord,
+  maxDeviceBody,
+  plainAudio,
+  validWakeWord,
+  serverProfile,
+  validChat,
+} from '../voice-contract.ts'
 import { voiceHandler } from '../voice-host.ts'
 import { TaskReports, type EventSource } from '../reports/host.ts'
 import type { McpRegistry } from '../mcp/registry.ts'
@@ -25,6 +33,7 @@ type Client = {
   readonly turn: {
     start(): void
     detect?(word: string): void
+    message?(text: string, announcement: boolean): void
     abort(reason?: 'wake_word_detected'): void
     finish(): void
     audio(data: Uint8Array): void
@@ -33,7 +42,9 @@ type Client = {
 type Factory = (identity: Identity, send: (event: DeviceEvent) => void) => Client
 export function destination(target: unknown): Destination | undefined {
   if (!isRecord(target)) return
-  if (target.kind === 'official' && Object.keys(target).length === 1) return 'official'
+  const profile = serverProfile(target)
+  if (profile?.kind === 'official') return 'official'
+  if (profile?.kind === 'selfHosted') return { ota: profile.ota, selfHosted: true }
   if (
     target.kind !== 'local' ||
     typeof target.ota !== 'string' ||
@@ -61,6 +72,9 @@ class VoiceLink {
   readonly key: string
   activeTurn = 0
   wakeText = false
+  destination = ''
+  textChat = false
+  #lastAnnouncement = 0
   closed = false
   fault?: 'expired' | 'overflow'
   connecting = true
@@ -137,6 +151,32 @@ class VoiceLink {
   }
   apply(op: string, turn: number, payload: unknown) {
     if (this.closed || this.connecting) return false
+    if ((op === 'chat' || op === 'announce') && turn > this.activeTurn) {
+      const device = this.client.turn
+      if (!this.textChat || !device.message || this.#audioDeadline) return false
+      const announce = op === 'announce'
+      let text: string
+      if (announce) {
+        if (
+          !this.reports ||
+          typeof payload !== 'number' ||
+          !Number.isSafeInteger(payload) ||
+          payload <= this.#lastAnnouncement
+        )
+          return false
+        const item = this.reports.localReport(payload - 1)
+        if (!item.text || item.serial !== payload) return false
+        this.#lastAnnouncement = payload
+        text = item.text
+      } else {
+        if (!validChat(payload)) return false
+        text = payload
+      }
+      this.#pending = this.#pending.filter((p) => !p.turn)
+      this.activeTurn = turn
+      device.message(text, announce)
+      return true
+    }
     if (op === 'detect' && turn > this.activeTurn) {
       const device = this.client.turn
       if (!this.wakeText || !device.detect || !validWakeWord(payload) || this.#audioDeadline) return false
@@ -189,13 +229,15 @@ export function createDeviceHandler(
 ) {
   let link: VoiceLink | undefined
   // Only the same live panel can resume its read-only inbox during a socket replacement.
-  let held: { key: string; reports: TaskReports; timer: ReturnType<typeof setTimeout> } | undefined
-  function releaseHeld(resume?: unknown) {
+  let held:
+    | { key: string; destination: string; reports: TaskReports; timer: ReturnType<typeof setTimeout> }
+    | undefined
+  function releaseHeld(resume?: unknown, destination?: string) {
     if (!held) return
     const prior = held
     held = undefined
     clearTimeout(prior.timer)
-    if (resume === prior.key) return prior.reports
+    if (resume === prior.key && destination === prior.destination) return prior.reports
     prior.reports.close()
     return undefined
   }
@@ -237,13 +279,13 @@ export function createDeviceHandler(
         let current: VoiceLink
         try {
           current = link = new VoiceLink(key, identityFor(target), factory)
-          const resumed = releaseHeld(
-            target === 'official' && msg.reports && extension ? msg.resume : undefined,
-          )
+          current.destination = JSON.stringify(target)
+          const allowReports = (target === 'official' || target.selfHosted) && msg.reports && extension
+          const resumed = releaseHeld(allowReports ? msg.resume : undefined, current.destination)
           if (resumed) {
             current.reports = resumed
             resumed.onChange(current.notify)
-          } else if (target === 'official' && msg.reports && extension) {
+          } else if (allowReports && extension) {
             try {
               current.reports = new TaskReports(
                 extension.registry,
@@ -266,12 +308,16 @@ export function createDeviceHandler(
             current.close()
             return { ok: false }
           }
-          current.wakeText = target === 'official' && typeof current.client.turn.detect === 'function'
+          current.textChat =
+            target !== 'official' && !!target.selfHosted && typeof current.client.turn.message === 'function'
+          current.wakeText =
+            (target === 'official' || !!target.selfHosted) && typeof current.client.turn.detect === 'function'
           current.connecting = false
           current.touch()
           return {
             ok: true,
             status,
+            ...(current.textChat ? { textChat: true, deviceCall: !!current.reports } : {}),
             ...(current.reports ? { reports: true } : {}),
             ...(current.wakeText ? { wakeText: true } : {}),
           }
@@ -293,7 +339,12 @@ export function createDeviceHandler(
           const reports = link.reports
           link.reports = undefined
           reports.onChange(() => {})
-          held = { key, reports, timer: setTimeout(() => releaseHeld(), 5000).unref() }
+          held = {
+            key,
+            destination: link.destination,
+            reports,
+            timer: setTimeout(() => releaseHeld(), 5000).unref(),
+          }
         }
         link.close()
         link = undefined
@@ -328,6 +379,25 @@ export function createDeviceHandler(
         link.reports?.close()
         link.reports = undefined
         return { ok: true }
+      }
+      if (op === 'chat' || op === 'announce') {
+        if (
+          !link.textChat ||
+          !Number.isSafeInteger(turn) ||
+          typeof turn !== 'number' ||
+          turn < 1 ||
+          !(op === 'chat'
+            ? exact('turn', 'text') && validChat(msg.text)
+            : link.reports && exact('turn', 'serial') && Number.isSafeInteger(msg.serial))
+        )
+          return
+        try {
+          const ok = link.apply(op, turn, op === 'chat' ? msg.text : msg.serial)
+          if (ok) link.touch()
+          return { ok }
+        } catch {
+          return { ok: false }
+        }
       }
       if (
         !['listen', 'finish', 'abort', 'opus', 'detect'].includes(op) ||

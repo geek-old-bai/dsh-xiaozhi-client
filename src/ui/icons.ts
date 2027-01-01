@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
-// Original vector artwork for the client panel. No remote fonts or images.
+// Original vector icons for the client panel. No remote fonts or images.
 const paths = {
   link: 'M10 13a5 5 0 0 0 7.2.1l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7M14 11a5 5 0 0 0-7.2-.1l-3 3A5 5 0 0 0 11 21l1.7-1.7',
   chat: 'M20 11.5a8.5 8.5 0 0 1-8.7 8.4c-1.2 0-2.5-.3-3.5-.7L3 20.5l1.5-4.3A8.5 8.5 0 1 1 20 11.5ZM8 10h8M8 14h5',

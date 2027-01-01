@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import type { ServerProfile } from '../types/ui.d.ts'
 import manifest from '../package.json' with { type: 'json' }
 import { OTA_CHANNEL } from './official-contract.ts'
 
@@ -22,8 +23,40 @@ export const clientVersion = manifest.version
 export const voiceRevision = '0.6.0'
 export const maxSpeechBody = 642000
 export const maxDeviceBody = 8192
-export type VoiceTarget = { kind: 'official' } | { kind: 'local'; ota: string; wsPort?: number }
+export type VoiceTarget = ServerProfile | { kind: 'local'; ota: string; wsPort?: number }
 export type VoiceOperation = 'listen' | 'opus' | 'finish' | 'abort'
+
+export function serverProfile(value: unknown): ServerProfile | undefined {
+  if (!isRecord(value)) return
+  if (value.kind === 'official' && Object.keys(value).length === 1) return { kind: 'official' }
+  if (value.kind !== 'selfHosted' || Object.keys(value).length !== 2 || typeof value.ota !== 'string') return
+  const raw = value.ota.trim()
+  if (raw.length > 512 || !/^https?:\/\/[^\s\\@?#]+$/i.test(raw)) return
+  try {
+    const url = new URL(raw)
+    if (
+      !url.hostname ||
+      url.hostname.replace(/\.$/, '') === 'api.tenclass.net' ||
+      url.port === '0' ||
+      !/\/xiaozhi\/ota\/?$/.test(url.pathname)
+    )
+      return
+    if (url.protocol === 'http:' && !privateHost(url.hostname)) return
+    return { kind: 'selfHosted', ota: url.href }
+  } catch {
+    return
+  }
+}
+export function privateHost(hostname: string) {
+  if (['localhost', '127.0.0.1', '[::1]'].includes(hostname)) return true
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) return false
+  const [a, b] = hostname.split('.').map(Number)
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
+}
+
+export function validChat(text: unknown): text is string {
+  return validDeviceText(text) && !text.trimStart().startsWith('[device_call]')
+}
 
 export function validDeviceText(text: unknown): text is string {
   return (

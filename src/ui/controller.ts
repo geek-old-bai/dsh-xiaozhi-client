@@ -3,12 +3,21 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import { unsupportedText } from '../device/port.ts'
-import { validDeviceText } from '../voice-contract.ts'
+import { serverProfile, validChat, validDeviceText } from '../voice-contract.ts'
 import type { XiaozhiService } from '../service.ts'
 import type { PanelContext, PanelState } from '../../types/ui.d.ts'
 import { GET_CODE, CHECK_BINDING } from '../activation-contract.ts'
 
 import { activationFlow, waitingMessage, retryMessage } from './activation-flow.ts'
+
+const serverKey = 'xiaozhi-client.server.v1'
+function selectedServer(): import('../../types/ui.d.ts').ServerProfile {
+  try {
+    const value = serverProfile(JSON.parse(localStorage.getItem(serverKey) ?? 'null'))
+    if (value) return value
+  } catch {}
+  return { kind: 'official' }
+}
 
 export function controller(core: XiaozhiService, signal: AbortSignal): PanelContext {
   let notice = ''
@@ -20,6 +29,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
   }
   let state: Readonly<PanelState> = Object.freeze({
     phase: 'idle',
+    server: Object.freeze(selectedServer()),
     typed: false,
     taskRunning: false,
     unreadReports: 0,
@@ -134,12 +144,12 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
         : state.history
     publish({ history, userText: '', assistantText: '' })
   }
-  async function start() {
+  async function start(typed = false) {
     if (!available()) return false
     clearCode()
     const active = (session = new AbortController())
     const live = () => !signal.aborted && !active.signal.aborted
-    publish({ phase: 'preparing', typed: false, message: '正在准备语音…' })
+    publish({ phase: 'preparing', typed, message: typed ? '正在连接' : '正在准备语音…' })
     try {
       const { vad, wake, echo, word } = core.readSettings()
       publish({ vad, wake, echo, word })
@@ -149,46 +159,51 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
         end(issue.message)
         return false
       }
-      await core.prepareVoice(active.signal, (message) => {
-        if (live()) publish({ message })
-      })
-      if (!live()) return false
-      core.observe((m) => {
-        if (live())
-          publish({ armed: m.wake === 'armed' || m.wake === 'checking', word: m.word || state.word })
-      }, active.signal)
-      if (!live()) return false
-      call = core.callCurrent({
-        localReading: (localReading) => {
-          if (live()) publish({ localReading })
-        },
-        unreadReports: (unreadReports) => {
-          if (live()) publish({ unreadReports })
-        },
-        taskChanged: (taskRunning) => {
-          if (live()) publish({ taskRunning })
-        },
-        reportNotice: (message) => {
+      if (!typed) {
+        await core.prepareVoice(active.signal, (message) => {
           if (live()) publish({ message })
+        })
+        if (!live()) return false
+        core.observe((m) => {
+          if (live())
+            publish({ armed: m.wake === 'armed' || m.wake === 'checking', word: m.word || state.word })
+        }, active.signal)
+        if (!live()) return false
+      }
+      const current = (call = core.callCurrent(
+        {
+          localReading: (localReading) => {
+            if (live()) publish({ localReading })
+          },
+          unreadReports: (unreadReports) => {
+            if (live()) publish({ unreadReports })
+          },
+          taskChanged: (taskRunning) => {
+            if (live()) publish({ taskRunning })
+          },
+          reportNotice: (message) => {
+            if (live()) publish({ message })
+          },
+          live,
+          state: (phase) => {
+            if (live()) publish({ phase, message: '' })
+          },
+          begin: () => {
+            if (live()) beginTurn()
+          },
+          caption: (who, text) => {
+            if (!live()) return
+            const key = who === 'child' ? 'userText' : 'assistantText'
+            const before = state[key]
+            publish({ [key]: (text.startsWith(before) ? text : before + text).slice(-4096) })
+          },
+          ended: (message, activation) => {
+            if (live()) end(activation ? '请先打开「小智设备」完成设备绑定。' : message)
+          },
         },
-        live,
-        state: (phase) => {
-          if (live()) publish({ phase, message: '' })
-        },
-        begin: () => {
-          if (live()) beginTurn()
-        },
-        caption: (who, text) => {
-          if (!live()) return
-          const key = who === 'child' ? 'userText' : 'assistantText'
-          const before = state[key]
-          publish({ [key]: (text.startsWith(before) ? text : before + text).slice(-4096) })
-        },
-        ended: (message, activation) => {
-          if (live()) end(activation ? '请先打开「小智设备」完成设备绑定。' : message)
-        },
-      })
-      await call.start('voice')
+        state.server,
+      ))
+      await current.start(typed ? 'text' : 'voice')
       if (!live()) return false
       return true
     } catch (error) {
@@ -209,13 +224,47 @@ export function controller(core: XiaozhiService, signal: AbortSignal): PanelCont
         listeners.delete(fn)
       }
     },
+    selectServer(value) {
+      const server = serverProfile(value)
+      if (!server || !available()) return false
+      if (JSON.stringify(state.server) === JSON.stringify(server)) return true
+      try {
+        localStorage.setItem(serverKey, JSON.stringify(server))
+        if (server.kind === 'selfHosted') localStorage.setItem(serverKey + '.ota', server.ota)
+      } catch {
+        return false
+      }
+      clearCode()
+      publish({
+        server: Object.freeze(server),
+        message: '',
+        userText: '',
+        assistantText: '',
+        history: Object.freeze([]),
+      })
+      return true
+    },
     start: async () => {
+      if (state.typed && state.phase === 'ready') {
+        const previous = call
+        end()
+        await previous?.disconnected
+      }
       await start()
     },
     async send(text) {
       if (signal.aborted || document.hidden || !validDeviceText(text)) return false
-      publish({ message: unsupportedText })
-      return false
+      if (state.server.kind === 'official') {
+        publish({ message: unsupportedText })
+        return false
+      }
+      if (!validChat(text)) {
+        publish({ message: '请勿使用保留的设备呼叫前缀。' })
+        return false
+      }
+      if (state.phase === 'idle' && !(await start(true))) return false
+      if (state.phase !== 'ready' || !call) return false
+      return call.sendText(text)
     },
     hangup() {
       if (session) end('通话已结束。')

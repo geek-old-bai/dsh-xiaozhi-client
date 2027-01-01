@@ -7,14 +7,7 @@ import { DeviceMcp } from '../mcp/device.ts'
 import { McpRegistry } from '../mcp/registry.ts'
 import { claimOfficialDevice, officialVoiceEndpoint } from '../official.ts'
 import { bootstrap, DeviceError, ensure, type Identity, type Target } from './bootstrap.ts'
-import {
-  DeviceTurn,
-  acceptHello,
-  greeting,
-  socketHeaders,
-  type DeviceEvent,
-  type Status,
-} from './session.ts'
+import { DeviceTurn, acceptHello, greeting, socketHeaders, type DeviceEvent, type Status } from './session.ts'
 
 const cancelled = () => new DeviceError('CANCELLED', '连接已结束')
 const lost = () => new DeviceError('SOCKET', '小智连接已断开')
@@ -108,7 +101,7 @@ export class XiaozhiClient {
     if (signal.aborted) throw cancelled()
     this.#state('connecting', '正在连接小智')
     const ws = (this.#socket = new WebSocket(address.url, {
-      headers: socketHeaders(this.#identity, address),
+      headers: socketHeaders(this.#identity, address, target === 'official'),
       agent: false,
       followRedirects: false,
       handshakeTimeout: target === 'official' ? 9000 : 4500,
@@ -134,7 +127,8 @@ export class XiaozhiClient {
         cleanup()
         if (!ready) reject(err)
         if (this.#socket !== ws) return
-        if (ready && !signal.aborted && target !== 'official') this.#reconnect(target, signal)
+        if (ready && !signal.aborted && target !== 'official' && !target.selfHosted)
+          this.#reconnect(target, signal)
         else {
           this.#release()
           if (ready && !signal.aborted)
@@ -144,7 +138,9 @@ export class XiaozhiClient {
                 ? '小智返回了无法解析的语音消息。请重新开启。'
                 : err.code === 'REMOTE_CLOSE'
                   ? err.message
-                  : '小智官方语音通道已关闭。请检查网络，并确认同一设备没有在其他窗口通话。',
+                  : target !== 'official'
+                    ? '本机服务已结束通话。'
+                    : '小智官方语音通道已关闭。请检查网络，并确认同一设备没有在其他窗口通话。',
               undefined,
               transient ? 'socket' : undefined,
             )
@@ -189,7 +185,7 @@ export class XiaozhiClient {
         if (signal.aborted || done) return
         this.#state('hello', '正在协商语音格式')
         try {
-          send(JSON.stringify(greeting(target === 'official')))
+          send(JSON.stringify(greeting(target === 'official' || !!target.selfHosted)))
         } catch {
           fail(lost())
         }
@@ -209,7 +205,9 @@ export class XiaozhiClient {
           }
           const { id, format } = acceptHello(value)
           const tools =
-            target === 'official' ? new DeviceMcp(id, this.#registry, format, send, this.#emit) : undefined
+            target === 'official' || target.selfHosted
+              ? new DeviceMcp(id, this.#registry, format, send, this.#emit)
+              : undefined
           this.#turn = new DeviceTurn(
             id,
             send,
@@ -218,6 +216,7 @@ export class XiaozhiClient {
               if (event.type === 'ended') this.disconnect()
             },
             tools,
+            target !== 'official' && !!target.selfHosted,
           )
           ready = true
           cleanup()

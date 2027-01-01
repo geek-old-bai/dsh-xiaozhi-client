@@ -24,6 +24,8 @@
 
 ### Habla con Xiaozhi desde tu interfaz
 
+Sin conexión activa, pulsa **Xiaozhi → Servidor propio** arriba a la izquierda. Guarda solo la URL OTA, por ejemplo `http://127.0.0.1:8003/xiaozhi/ota/`. El puerto WebSocket se obtiene de OTA. Con xiaozhi-esp32-server puedes escribir sin micrófono. La lectura de resultados envía resúmenes filtrados al historial del servidor. En modo oficial el texto queda como borrador.
+
 Asigna la activación, el inicio de la llamada, la escucha y el cierre a tus propios botones. Una vez habilitada la voz, di «你好小智» para que Xiaozhi te escuche. Puedes interrumpir su respuesta hablando. El cliente gestiona las solicitudes OTA oficiales, la conexión WebSocket y el audio Opus. Si la conexión se interrumpe brevemente, intenta recuperarla.
 
 ### Deja que Xiaozhi use tus herramientas

@@ -9,7 +9,12 @@ import { OfficialCall, type CallPhase } from '../src/device/live-call.ts'
 import { trackFocus, taskReports } from '../src/reports/client.ts'
 import type { VoiceGate, VoiceSessionHooks } from '../src/audio/gate.ts'
 
-async function connected(t: TestContext, reports = false, synth?: () => Promise<Response>) {
+async function connected(
+  t: TestContext,
+  reports = false,
+  synth?: () => Promise<Response>,
+  selfHosted = false,
+) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100000 })
   const mock = (key: string, value: unknown) => {
     const old = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -80,6 +85,8 @@ async function connected(t: TestContext, reports = false, synth?: () => Promise<
     if (op === 'connect')
       return Response.json({
         ok: !reject,
+        textChat: true,
+        deviceCall: true,
         directText: true, // even a legacy client flag is not a server capability
         reports,
         status: {
@@ -112,6 +119,8 @@ async function connected(t: TestContext, reports = false, synth?: () => Promise<
       caption() {},
       ended() {},
     },
+    undefined,
+    selfHosted ? { kind: 'selfHosted', ota: 'http://127.0.0.1:8003/xiaozhi/ota/' } : undefined,
   )
   t.after(() => call.close())
   await call.start()
@@ -409,4 +418,39 @@ test('连续回执逐个朗读，唤醒立即打断，保留官方查询队列',
   assert.equal(f.trace.at(-1), 'stop')
   assert.deepEqual(f.counts, [2])
   assert.equal(f.call.closed, false)
+})
+
+test('自建服务先请求设备播报，八秒静音则取消后仅本机补读一次', async (t) => {
+  const f = await connected(t, true, undefined, true)
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  assert.equal(f.trace.at(-1), 'announce')
+  assert.equal(f.phases.at(-1), 'waiting')
+  t.mock.timers.tick(8000)
+  await flush()
+  assert.equal(f.trace.at(-1), 'abort')
+  t.mock.timers.tick(800)
+  await flush()
+  assert.equal(f.trace.at(-1), 'play')
+  assert.equal(f.ops.filter((v) => v === 'announce').length, 1)
+  assert.equal(f.ops.filter((v) => v === 'speak').length, 1)
+})
+test('自建回执被用户打断时不触发本机重读，文字单独走 chat', async (t) => {
+  const f = await connected(t, true, undefined, true)
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  f.call.interrupt()
+  t.mock.timers.tick(10000)
+  await flush()
+  assert.ok(!f.ops.includes('speak'))
+  assert.equal(await f.call.sendText('请画小熊'), true)
+  assert.equal(f.trace.at(-1), 'chat')
+  assert.equal(await f.call.sendText('请画小熊'), false)
+  assert.ok(!f.ops.includes('listen'))
+  t.mock.timers.tick(28000)
+  await flush()
+  assert.equal(f.ops.filter((op) => op === 'chat').length, 1)
+  assert.match(f.notices.at(-1) ?? '', /未自动重发/)
 })

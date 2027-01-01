@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
-import { icon } from '../art.ts'
+import { icon } from '../icons.ts'
 
 // Only trusted plugin templates belong in these slots. Messages are rendered with textContent.
 export function chatBody(

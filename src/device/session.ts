@@ -3,7 +3,7 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import { ensure, record, type Identity, type Endpoint } from './bootstrap.ts'
-import { validWakeWord } from '../voice-contract.ts'
+import { validWakeWord, validChat } from '../voice-contract.ts'
 import type { DeviceMcp } from '../mcp/device.ts'
 import type { McpEvent } from '../mcp/device.ts'
 
@@ -23,18 +23,20 @@ export type Status = {
 }
 export type DeviceEvent = Status | VoiceEvent | McpEvent
 
-export function socketHeaders(identity: Identity, endpoint: Endpoint) {
+export function socketHeaders(
+  identity: Identity,
+  endpoint: Endpoint,
+  official = endpoint.url.startsWith('wss:'),
+) {
   const result: Record<string, string> = {
     'Protocol-Version': '1',
     // Official firmware formats the same six bytes with lower-case hex on WSS.
     // Local emulators keep their previous, upper-case OTA representation.
-    'Device-Id': endpoint.url.startsWith('wss:') ? identity.deviceId.toLowerCase() : identity.deviceId,
+    'Device-Id': official ? identity.deviceId.toLowerCase() : identity.deviceId,
     'Client-Id': identity.clientId,
   }
   if (endpoint.token)
-    result.Authorization = endpoint.token.startsWith('Bearer ')
-      ? endpoint.token
-      : 'Bearer ' + endpoint.token
+    result.Authorization = endpoint.token.startsWith('Bearer ') ? endpoint.token : 'Bearer ' + endpoint.token
   return result
 }
 export function greeting(enableTools = false) {
@@ -79,6 +81,8 @@ export class DeviceTurn {
   #accept = false
   #speaking = false
   #wake = false
+  #typed = false
+  #selfHosted: boolean
   #lastWord = ''
   #valid = true
   #mcp?: DeviceMcp
@@ -88,7 +92,9 @@ export class DeviceTurn {
     write: (data: string | Uint8Array) => void,
     push: (event: VoiceEvent) => void,
     mcp?: DeviceMcp,
+    selfHosted = false,
   ) {
+    this.#selfHosted = selfHosted
     this.#mcp = mcp
     this.#id = id
     this.#write = write
@@ -106,6 +112,28 @@ export class DeviceTurn {
     this.#lastWord = word
     this.#wake = this.#accept = true
     this.#json({ type: 'listen', state: 'detect', text: word })
+  }
+  /** xiaozhi-esp32-server extension. Never open a tool turn for automatic announcements. */
+  message(text: string, announcement = false) {
+    ensure(this.#selfHosted && !this.#listening && !this.#accept, 'ORDER', '当前不能发送文字')
+    ensure(announcement ? !!text.trim() && text.length <= 256 : validChat(text), 'TEXT', '文字格式无效')
+    if (announcement) this.#mcp?.end()
+    else {
+      this.#mcp?.listen()
+      this.#mcp?.finish()
+    }
+    this.#typed = this.#accept = true
+    try {
+      this.#json({
+        type: 'listen',
+        state: 'detect',
+        text: announcement ? '[device_call]' + text : text.trim(),
+      })
+    } catch (error) {
+      this.#typed = this.#accept = false
+      this.#mcp?.end()
+      throw error
+    }
   }
   start() {
     ensure(!this.#listening, 'ORDER', '当前已经在听')
@@ -127,7 +155,7 @@ export class DeviceTurn {
   }
   abort(reason?: 'wake_word_detected') {
     this.#mcp?.end()
-    this.#wake = this.#accept = this.#listening = this.#speaking = false
+    this.#typed = this.#wake = this.#accept = this.#listening = this.#speaking = false
     this.#json({ type: 'abort', ...(reason === 'wake_word_detected' ? { reason } : {}) })
     this.#push({ type: 'speaking', active: false })
   }
@@ -156,7 +184,8 @@ export class DeviceTurn {
     // A detect echo is never an instruction, even if it arrives during the next listen.
     if (
       type === 'stt' &&
-      (this.#wake ||
+      (this.#typed ||
+        this.#wake ||
         (this.#lastWord &&
           typeof text === 'string' &&
           text.replace(/[\s，。！？,.!?、]/gu, '') === this.#lastWord))
@@ -167,7 +196,7 @@ export class DeviceTurn {
       this.#speaking = state === 'start'
       if (!this.#speaking && !this.#listening) {
         this.#mcp?.end()
-        this.#wake = this.#accept = false
+        this.#typed = this.#wake = this.#accept = false
       }
       this.#push({ type: 'speaking', active: this.#speaking })
     } else if (
@@ -181,6 +210,6 @@ export class DeviceTurn {
   dispose() {
     this.#mcp?.close()
     this.#lastWord = ''
-    this.#wake = this.#accept = this.#listening = this.#speaking = this.#valid = false
+    this.#typed = this.#wake = this.#accept = this.#listening = this.#speaking = this.#valid = false
   }
 }

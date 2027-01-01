@@ -5,7 +5,7 @@
 import type { AudioSettings, AppliedAudio, XiaozhiService } from '../../service.ts'
 import type { KokoroStatus } from '../../voice-contract.ts'
 import { attachModelControls, modelControls } from './model-controls.ts'
-import { icon } from '../art.ts'
+import { icon } from '../icons.ts'
 import { wakeHint } from './wake-hint.ts'
 import style from './settings.css'
 

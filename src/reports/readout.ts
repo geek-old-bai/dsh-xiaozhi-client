@@ -9,6 +9,7 @@ import { speech } from '../voice-client.ts'
 import { taskReports } from './client.ts'
 
 interface Hooks {
+  announce?(serial: number): boolean
   ready(): Playback | undefined
   get(after: number): Promise<{ serial: number; text?: string } | undefined>
   reading(active: boolean): void
@@ -19,6 +20,13 @@ interface Hooks {
 export class LocalReadout {
   #latest = 0
   #done = 0
+  #localOnly = 0
+  fallback(serial: number) {
+    if (!this.#enabled() || serial !== this.#done) return
+    this.#localOnly = serial
+    this.#done = serial - 1
+    this.schedule()
+  }
   #timer?: ReturnType<typeof setTimeout>
   #run?: AbortController
   #hooks: Hooks
@@ -82,6 +90,11 @@ export class LocalReadout {
       if (!item) throw Error()
       attempt = item.serial
       if (!item.text) {
+        this.#done = item.serial
+        return
+      }
+      if (!this.#enabled() || this.#hooks.ready() !== output) return
+      if (item.serial !== this.#localOnly && this.#hooks.announce?.(item.serial)) {
         this.#done = item.serial
         return
       }

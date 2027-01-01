@@ -24,6 +24,8 @@
 
 ### Check for updates
 
+When disconnected, click **Xiaozhi → Self-hosted** at the top left. Enter only the OTA URL (for example, `http://127.0.0.1:8003/xiaozhi/ota/`) and save. The client remembers the selection and gets the WebSocket port from OTA. Use HTTPS and same-host WSS for public servers. With xiaozhi-esp32-server you can type without opening the mic. During voice calls, enabled readouts send filtered summaries to the server for playback and chat history. Switch back to Xiaozhi to keep typed text as a local draft.
+
 From 0.6.1, open **Device → Updates** to check manually or change the daily check. Installed copies loaded from `node_modules` default to daily checks. Source builds outside that directory default to manual checks. The host reads only the public version index on GitHub. It sends no voice, device ID or task data and never installs an update automatically.
 
 Enable custom plugin indexes in DSH and add `https://raw.githubusercontent.com/geek-old-bai/dsh-xiaozhi-client/main/market/index.json` under **Plugins → Discover**. DSH can update a compatible release pinned to a full commit from the same repository. Older unpinned copies may require a one-time reinstall through Discover. You can also copy the pinned Git install URL from the client when a new version is available.
@@ -327,7 +329,7 @@ Queued reports use the active language when read. The filtered excerpt stays in 
 <details>
 <summary><b>Why can I check device status but not DSH tasks?</b></summary>
 
-Typing creates a local draft. The public device protocol only documents listen/detect for wake events. The client never sends drafts or synthesizes them. Filtered DSH receipts stay in memory for the call. Xiaozhi can call dsh_task_report with scope current for the selected conversation or unread to fetch one pending result, including background tasks. Hanging up or disabling the option in Device → Official OTA clears results. The service may retain tool responses.
+In official mode, typing creates a local draft. The public device protocol only documents listen/detect for wake events. The client never sends drafts or synthesizes them. Filtered DSH receipts stay in memory for the call. Xiaozhi can call dsh_task_report with scope current for the selected conversation or unread to fetch one pending result, including background tasks. Hanging up or disabling the option in Device → Official OTA clears results. The service may retain tool responses.
 
 During calls, local speech reads filtered DSH results by default, including background tasks. It waits for Xiaozhi to finish and stops when you interrupt. Playback uses the system voice or Kokoro with a Chinese or English UI. Disable it separately under Device → Official OTA. Local playback leaves MCP results unread.
 

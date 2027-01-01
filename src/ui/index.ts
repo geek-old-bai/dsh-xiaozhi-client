@@ -91,6 +91,7 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
           signal.addEventListener('abort', off, { once: true })
           return off
         },
+        selectServer: (value) => !signal.aborted && session.selectServer(value),
         start: async () => {
           if (!signal.aborted) await session.start()
         },

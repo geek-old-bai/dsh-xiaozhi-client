@@ -3,7 +3,7 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import { updatePane } from './updates.ts'
-import { icon } from './art.ts'
+import { icon } from './icons.ts'
 import { attachCall } from './call.ts'
 import { activationTemplate } from './activation-panel.ts'
 import { officialTemplate, attachOfficial } from './official-panel.ts'

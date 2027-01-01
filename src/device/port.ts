@@ -11,6 +11,7 @@ import {
   isRecord,
   plainAudio,
   validWakeWord,
+  validChat,
   type VoiceOperation,
   type VoiceTarget,
 } from '../voice-contract.ts'
@@ -115,6 +116,8 @@ export class DevicePort {
   #wakeFormat?: AudioFormat
   #wake?: WakeReply
   #reports = false
+  #textChat = false
+  #deviceCall = false
   #hooks?: ReportHooks
   #unread = 0
   #setUnread(count: number) {
@@ -200,7 +203,7 @@ export class DevicePort {
     if (this.#started || this.closed) return { ok: false }
     this.#started = true
     try {
-      const reports = target.kind === 'official' && !!this.#hooks && taskReports.mode() === 'client'
+      const reports = target.kind !== 'local' && !!this.#hooks && taskReports.mode() === 'client'
       // The original 0.6.0 host checked exact keys before opening a socket. Its
       // version probe is identical. Only retry that explicit local rejection,
       // never an ambiguous network failure, audio frame, or a tool operation.
@@ -219,7 +222,13 @@ export class DevicePort {
           28000,
         )
       } catch (error) {
-        if (!reports || this.closed || !(error instanceof VoiceRequestError) || error.fault !== 400)
+        if (
+          target.kind !== 'official' ||
+          !reports ||
+          this.closed ||
+          !(error instanceof VoiceRequestError) ||
+          error.fault !== 400
+        )
           throw error
         reply = await this.#post(base, 28000)
       }
@@ -236,7 +245,9 @@ export class DevicePort {
               : '未能连接小智。',
         }
       }
-      if (target.kind === 'official' && reply.wakeText === true) this.#wakeFormat = status.format
+      this.#textChat = target.kind === 'selfHosted' && reply.textChat === true
+      this.#deviceCall = target.kind === 'selfHosted' && reply.deviceCall === true
+      if (target.kind !== 'local' && reply.wakeText === true) this.#wakeFormat = status.format
       if (reports && reply.reports !== true && taskReports.mode() === 'client') {
         this.#reportNotice = '已接通。本次通话未启用任务回执，请检查小智客户端是否已更新。'
       }
@@ -410,12 +421,26 @@ export class DevicePort {
     return this.#enqueue(op, data)
   }
   get canSendText() {
-    return false
+    return !this.closed && this.#textChat
   }
-  async sendText(_text: string): Promise<NativeResult> {
-    return { ok: false, message: unsupportedText }
+  get canAnnounce() {
+    return this.canSendText && this.#reports && this.#deviceCall
   }
-  #enqueue(op: VoiceOperation | 'detect', data?: string): Promise<NativeResult> {
+  async sendText(text: string): Promise<NativeResult> {
+    if (!this.canSendText) return { ok: false, message: unsupportedText }
+    if (!validChat(text) || this.#active) return { ok: false }
+    this.#active = ++this.#counter
+    return this.#enqueue('chat', text)
+  }
+  async announce(serial: number): Promise<NativeResult> {
+    if (!this.canAnnounce || this.#active) return { ok: false }
+    this.#active = ++this.#counter
+    return this.#enqueue('announce', serial)
+  }
+  #enqueue(
+    op: VoiceOperation | 'detect' | 'chat' | 'announce',
+    data?: string | number,
+  ): Promise<NativeResult> {
     const turn = this.#active
     if (!turn) return Promise.resolve({ ok: op === 'abort' })
     if (op === 'abort') this.#active = 0
@@ -423,13 +448,17 @@ export class DevicePort {
       if (this.closed || (op !== 'abort' && turn !== this.#active)) return { ok: false }
       try {
         const extra =
-          op === 'opus'
-            ? { data }
-            : op === 'detect'
-              ? { word: data }
-              : op === 'abort' && this.#wakeFormat && data === 'wake_word_detected'
-                ? { reason: data }
-                : {}
+          op === 'chat'
+            ? { text: data }
+            : op === 'announce'
+              ? { serial: data }
+              : op === 'opus'
+                ? { data }
+                : op === 'detect'
+                  ? { word: data }
+                  : op === 'abort' && this.#wakeFormat && data === 'wake_word_detected'
+                    ? { reason: data }
+                    : {}
         const response = await this.#post({ op, turn, ...extra }, op === 'detect' ? 1800 : undefined)
         return { ok: response.ok === true && !this.closed }
       } catch {
