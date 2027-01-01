@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.0</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.1</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -21,6 +21,12 @@
 > **Where is the call button?** Open **小智客户端** in the DSH sidebar. Select **小智官方** to type or start a voice call. **小智设备** handles activation and OTA checks. Skydive adds **DSH 助手** in the same panel. Installing the client never starts a call or opens the microphone.
 
 ## What you can build
+
+### Check for updates
+
+From 0.6.1, open **Device → Updates** to check manually or change the daily check. Installed copies loaded from `node_modules` default to daily checks. Source builds outside that directory default to manual checks. The host reads only the public version index on GitHub. It sends no voice, device ID or task data and never installs an update automatically.
+
+Enable custom plugin indexes in DSH and add `https://raw.githubusercontent.com/geek-old-bai/dsh-xiaozhi-client/main/market/index.json` under **Plugins → Discover**. DSH can update a compatible release pinned to a full commit from the same repository. Older unpinned copies may require a one-time reinstall through Discover. You can also copy the pinned Git install URL from the client when a new version is available.
 
 ### Talk to Xiaozhi from your own interface
 
@@ -58,7 +64,7 @@ Speech models download on demand. Wake detection runs locally. Official calls re
 | Install directly from Git on desktop | [Paste a Git URL](#git-url) |
 | Develop or track updates | [Clone](#clone) → [Build and check](#build) |
 
-Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.0. Commands below use Windows PowerShell.
+Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.1. Commands below use Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -94,7 +100,7 @@ pnpm check
 The following output means the build and all four local endpoint checks passed. The final command prints the folder path to use on desktop.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.0 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.1 · 4/4 本地接口通过
 ```
 
 The check runs in a separate process without opening the microphone, downloading models or contacting Xiaozhi. To verify the service in a running DSH window, see [Voice integration](#voice).

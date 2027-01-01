@@ -1,6 +1,6 @@
 {
   "name": "@geek-old-bai/dsh-xiaozhi-client",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "description": "DeepSeek Harness 小智客户端，提供官方对话侧栏、可定制 UI、OTA、语音通话、离线语音前端和可扩展 MCP 工具",
@@ -28,7 +28,7 @@
     "dist/index.js",
     "dist/client.js",
     "dist/native-inference.js",
-    "dist/client.speech060.js",
+    "dist/client.speech061.js",
     "dist/windows-speech.ps1",
     "dist/windows-call-state.ps1",
     "dist/LICENSE-WebRTC.txt",
@@ -81,6 +81,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && node scripts/build.ts",
     "test": "node scripts/verify.ts && node --test \"tests/*.test.ts\"",
+    "market:index": "node scripts/market-index.ts",
     "pack:local": "node scripts/verify.ts --pack",
     "check": "node scripts/check.ts"
   }

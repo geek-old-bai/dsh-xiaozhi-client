@@ -4,6 +4,7 @@
 
 import type { PanelContext, PanelOptions, VoicePhase } from '../../types/ui.d.ts'
 import type { XiaozhiService } from '../service.ts'
+import { bindUpdates } from './updates.ts'
 import { deviceDialog, attachDevice } from './device.ts'
 import { audioEntry, audioBanner, audioDialog, attachAudioSettings } from './audio/settings.ts'
 import { icon } from './art.ts'
@@ -82,6 +83,7 @@ export function defaultPanel(
   button('connection').hidden = hidden.has('binding')
   button('voiceSettings').hidden = hidden.has('settings')
   const endLocal = attachDevice(root, core, signal)
+  bindUpdates(root, panel, core)
   const stop = () => {
     endLocal()
     panel.hangup()

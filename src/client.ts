@@ -20,8 +20,16 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const lifetime = new AbortController()
         ctx.effect(() => () => lifetime.abort(), 'Xiaozhi: release voice front-end')
-        const core = createXiaozhiService(lifetime.signal, async () =>
-          require?.async?.('./' + __AUDIO_CHUNK__),
+        let layout: import('./ui/sidebar.ts').SidebarHost['layout'] | undefined
+        const core = createXiaozhiService(
+          lifetime.signal,
+          async () => require?.async?.('./' + __AUDIO_CHUNK__),
+          () => {
+            const navigation = ctx.get?.('pluginNavigation')
+            if (navigation?.openList) navigation.openList()
+            else if (layout?.selectPanel) layout.selectPanel('plugins')
+            else throw Error('Unavailable')
+          },
         )
         const { ui, sidebar } = createUI(core, lifetime.signal)
         ctx.provide('xiaozhiClient', { ...core, ui })
@@ -31,9 +39,10 @@ window.__ModuleLoader__.load({
         ctx.inject?.(['sessions'], (scope) =>
           scope.effect(() => trackFocus(scope.sessions), 'Xiaozhi: selected session'),
         )
-        ctx.inject?.(['slots', 'layout'], (scope) =>
-          registerSidebar(scope, require('react'), ui.panelId, sidebar),
-        )
+        ctx.inject?.(['slots', 'layout'], (scope) => {
+          layout = scope.layout
+          registerSidebar(scope, require('react'), ui.panelId, sidebar)
+        })
       },
     }
   },

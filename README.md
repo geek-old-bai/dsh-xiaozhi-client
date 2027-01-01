@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.0</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.1</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -64,7 +64,7 @@
 | 桌面端从 Git 仓库直接安装 | [粘贴 Git 地址](#git-url) |
 | 修改代码或跟进更新 | [Git 克隆](#clone) → [构建并自检](#build) |
 
-桌面版和 Web 版分别使用 `desktop` 和 `web` 配置。每份配置只启用一个同名客户端。如果已安装定制版，请在独立配置中试用，先确认界面插件兼容 0.6.0。以下命令使用 Windows PowerShell。
+桌面版和 Web 版分别使用 `desktop` 和 `web` 配置。每份配置只启用一个同名客户端。如果已安装定制版，请在独立配置中试用，先确认界面插件兼容 0.6.1。以下命令使用 Windows PowerShell。
 
 <a id="zip"></a>
 
@@ -100,7 +100,7 @@ pnpm check
 看到以下结果，说明本地构建和四个接口的探测都已通过。最后一条命令会打印插件目录，桌面端安装时要用到它。
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.0 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.1 · 4/4 本地接口通过
 ```
 
 自检在独立进程里运行，不开麦、不下载模型、不连接小智。要确认正在运行的 DSH 窗口已加载服务，请看[接入语音](#voice)。
@@ -124,6 +124,24 @@ dsh web --dump-config | Select-String -SimpleMatch '@geek-old-bai/dsh-xiaozhi-cl
 ```
 
 确认列表和配置里都有插件名后，运行 `dsh web`。如已有 Web 进程，先保存工作再重启它。若 PowerShell 限制运行 `dsh.ps1`，可用 `dsh.cmd`。这些命令只影响 Web 版，桌面配置由桌面应用管理。
+
+### 检查更新与 DSH「发现」
+
+从 0.6.1 起，在 **小智设备 → 版本更新** 查看已安装版本和最新稳定版，点「检查更新」手动刷新。发现新版后，「小智设备」和「版本更新」会显示蓝点。可查看更新内容或复制固定到该版本的 Git 安装地址。通话或 DSH 任务进行时，客户端会暂时禁用「打开插件管理」。
+
+客户端从 `node_modules` 加载时默认每天自动检查，直接从本地源码目录加载时默认关闭。开关可随时更改。检查由 DSH 主机读取下方公开索引，不附带设备标识、激活码、录音、对话或任务摘要。插件只提示，不在后台安装。网络失败时保留上次成功读取的版本。
+
+1. 打开 DSH **插件 → 实验性插件 → 自定义插件索引**，再到 **发现 → 添加索引源**。
+2. 粘贴以下地址，也可以在客户端点「复制索引地址」。
+
+   ```text
+   https://raw.githubusercontent.com/geek-old-bai/dsh-xiaozhi-client/main/market/index.json
+   ```
+
+3. 在「发现」里搜索 **小智客户端**。从同一仓库的完整提交安装且有更高兼容版本时，点「更新」并确认。具体兼容性和安装权限由 DSH 判断。
+4. 0.6.0 没有客户端提醒。若旧版以分支或非固定 Git 地址安装，且「发现」没有提供更新按钮，请先结束通话并保留设备数据，再移除旧插件，从「发现」安装。使用本地源码的用户仍按下方步骤拉取并构建。
+
+维护者发布时，在提交更高版本的源码、锁文件与 `CHANGELOG.md` 后运行 `npm run market:index` 或 `pnpm run market:index`，单独提交生成的 `market/index.json`。索引引用前一份源码提交的完整哈希。两次提交都推送到 `main` 后才对外生效。无需发布 npm。
 
 ### 从 Git 安装
 

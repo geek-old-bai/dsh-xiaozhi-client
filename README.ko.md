@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.0</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.1</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@
 | 데스크톱에 Git으로 바로 설치 | [Git 주소 붙여넣기](#git-url) |
 | 개발 및 업데이트 | [복제](#clone) → [빌드와 점검](#build) |
 
-데스크톱과 웹은 각각 `desktop`과 `web` 프로필을 사용합니다. 프로필마다 같은 이름의 클라이언트는 하나만 켜세요. 맞춤 버전이 있다면 별도 프로필에서 UI 플러그인이 0.6.0과 호환되는지 확인하세요. 아래 명령은 Windows PowerShell용입니다.
+데스크톱과 웹은 각각 `desktop`과 `web` 프로필을 사용합니다. 프로필마다 같은 이름의 클라이언트는 하나만 켜세요. 맞춤 버전이 있다면 별도 프로필에서 UI 플러그인이 0.6.1과 호환되는지 확인하세요. 아래 명령은 Windows PowerShell용입니다.
 
 <a id="zip"></a>
 
@@ -90,7 +90,7 @@ pnpm check
 아래와 같이 표시되면 빌드와 로컬 API 네 개의 점검이 끝난 것입니다. 마지막 명령이 출력하는 경로는 데스크톱 설치에 사용합니다.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.0 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.1 · 4/4 本地接口通过
 ```
 
 점검은 별도 프로세스에서 진행하며 마이크 사용, 모델 다운로드, 샤오즈 연결이 필요 없습니다. 실행 중인 DSH 창에서 확인하는 방법은 [음성 연동](#voice)을 참고하세요.

@@ -9,6 +9,7 @@ import { createDeviceHandler } from '../src/device/host.ts'
 import { McpRegistry } from '../src/mcp/registry.ts'
 import { taskReports } from '../src/reports/client.ts'
 import { checkVoiceRoutes } from '../src/voice-client.ts'
+import { clientVersion, voiceRevision } from '../src/voice-contract.ts'
 
 const page = {}
 Object.assign(page, { top: page })
@@ -109,8 +110,8 @@ test('failed local probe names the failing stage without displaying sensitive re
     return Response.json({
       ok: true,
       channel: new Headers(init?.headers).get('x-xiaozhi-voice'),
-      revision: '0.6.0',
-      version: '0.6.0',
+      revision: voiceRevision,
+      version: clientVersion,
     })
   }
   const result = await checkVoiceRoutes(new AbortController().signal)

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { createUpdates } from './updates/client.ts'
 import { taskReports } from './reports/client.ts'
 
 import { retryPrompts } from './audio/voiceprint-feedback.ts'
@@ -66,7 +67,11 @@ export type Preview = {
 
 /** The only owner of microphone acquisition and the voice model lifecycle.
  * A consuming DSH plugin must supply its own abort signal for every use. */
-export function createXiaozhiService(lifetime: AbortSignal, loadAudio?: LoadAudio) {
+export function createXiaozhiService(
+  lifetime: AbortSignal,
+  loadAudio?: LoadAudio,
+  openPlugins?: () => void,
+) {
   const template = new PhraseTemplate()
   const models = createModelManager(lifetime, loadAudio)
   const observers = new Set<(value: Monitor) => void>()
@@ -424,6 +429,7 @@ export function createXiaozhiService(lifetime: AbortSignal, loadAudio?: LoadAudi
   return {
     callHistory,
     taskReports,
+    updates: createUpdates(lifetime, openPlugins),
     version: clientVersion,
     revision: voiceRevision,
     models: models.controls,

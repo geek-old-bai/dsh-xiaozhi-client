@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { updatePane } from './updates.ts'
 import { icon } from './art.ts'
 import { attachCall } from './call.ts'
 import { activationTemplate } from './activation-panel.ts'
@@ -17,6 +18,7 @@ export const deviceDialog = ` <dialog id="device" aria-labelledby="deviceTitle">
     <button id="localTab" aria-pressed="true" aria-controls="localPane">本机测试</button>
     <button id="activationTab" aria-pressed="false" aria-controls="activationPane">设备激活</button>
     <button id="officialTab" aria-pressed="false" aria-controls="officialPane">官方 OTA</button>
+    <button id="updatesTab" aria-pressed="false" aria-controls="updatesPane">版本更新</button>
   </div>
   <section id="localPane" aria-labelledby="localTab">
   <p id="state">检查本机语音和设备接口，不录音，不连接官方服务。</p>
@@ -40,6 +42,7 @@ export const deviceDialog = ` <dialog id="device" aria-labelledby="deviceTitle">
   </section>
   ${activationTemplate}
   ${officialTemplate}
+  ${updatePane}
  </dialog>
 `
 export function attachDevice(root: ShadowRoot, core: XiaozhiService, signal: AbortSignal) {
@@ -51,7 +54,7 @@ export function attachDevice(root: ShadowRoot, core: XiaozhiService, signal: Abo
     endpoint = el('#endpoint')
 
   el('#voiceVersions').textContent = '基础插件 ' + core.version + ' · 语音接口 ' + core.revision
-  el('.device-modes').append(el('#localTab'))
+  el('#updatesTab').before(el('#localTab'))
   const ota = el<HTMLInputElement>('#localOta'),
     wsPort = el<HTMLInputElement>('#localWsPort')
   let local: DevicePort | undefined

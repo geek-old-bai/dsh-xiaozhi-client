@@ -163,13 +163,13 @@ export function attachOfficial(
       if (task === job) reset()
     }
   }
-  type Pane = 'local' | 'official' | 'activation'
+  type Pane = 'local' | 'official' | 'activation' | 'updates'
   function switchPane(next: Pane) {
     if (!el(next + 'Pane').hidden) return
     reset()
     if (next === 'activation' || next === 'official') stopCall()
 
-    for (const name of ['local', 'official', 'activation']) {
+    for (const name of ['local', 'official', 'activation', 'updates']) {
       el(name + 'Pane').hidden = next !== name
       button(name + 'Tab').setAttribute('aria-pressed', String(next === name))
     }
@@ -178,6 +178,7 @@ export function attachOfficial(
     else activation.close()
     if (next === 'official') void run(false)
   }
+  button('updatesTab').onclick = () => switchPane('updates')
   button('localTab').onclick = () => switchPane('local')
   button('officialTab').onclick = () => switchPane('official')
   button('activationTab').onclick = () => switchPane('activation')

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { updateHandler } from './updates/host.ts'
+import { updatePath } from './updates/catalog.ts'
 import { McpRegistry } from './mcp/registry.ts'
 import { XiaozhiClient } from './device/socket.ts'
 import type { XiaozhiMcp } from '../types/mcp.d.ts'
@@ -127,6 +129,12 @@ export function apply(ctx: ClientHost) {
     () => () => lifetime.abort(),
     'geek-old-bai-xiaozhi-client: release speech, device and pending requests',
   )
+  ctx.connection.fetch.register({
+    path: updatePath,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: updateHandler(lifetime.signal),
+  })
   ctx.connection.fetch.register({
     path: WINDOW_PATH,
     methods: ['POST'],

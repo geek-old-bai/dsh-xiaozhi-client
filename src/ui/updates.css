@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: MIT | geek-old-bai | https://github.com/geek-old-bai/dsh-xiaozhi-client */
+#connection[data-new-version],
+#updatesTab[data-new-version] {
+  position: relative;
+}
+[data-new-version]::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3478fa;
+  box-shadow: 0 0 0 2px var(--paper);
+}
+#device .device-modes button {
+  font-size: 13px;
+  line-height: 1.35;
+  padding: 7px 3px;
+  overflow-wrap: anywhere;
+}
+#updatesPane dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+#updatesPane dt {
+  color: var(--sub);
+}
+#updatesPane dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+#updatesPane label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin-top: 18px;
+  cursor: pointer;
+}
+#updateAuto {
+  flex: 0 0 16px;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#updatesPane .fine {
+  margin: 5px 0;
+  font-size: 13px;
+}
+#updateNotes {
+  color: var(--accent);
+  font-size: 13px;
+  text-underline-offset: 3px;
+}
+#updatesPane #updateGit {
+  margin-left: 10px;
+  min-height: 30px;
+  padding: 3px 8px;
+}
+#updatesPane .updateGuide {
+  margin-top: 16px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.updateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+#updatesPane button {
+  border: 1px solid var(--line);
+  color: var(--accent);
+  background: var(--raised);
+  border-radius: 9px;
+  font-size: 13px;
+  padding: 6px 11px;
+  min-height: 34px;
+}
+#updatesPane button:enabled:hover {
+  background: var(--selected);
+}
+#updatesPane button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#updatesPane #updateCheck {
+  color: var(--on-primary);
+  background: var(--primary);
+}
+#updatesPane #updateBusy {
+  color: var(--notice);
+}
+#updateURL {
+  width: 100%;
+  font-size: 12px;
+  margin-top: 8px;
+}
+#updateFeedback:empty {
+  display: none;
+}

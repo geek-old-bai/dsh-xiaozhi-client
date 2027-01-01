@@ -12,6 +12,7 @@ interface Window {
       }): {
         inject: string[]
         apply(ctx: {
+          get?(service: 'pluginNavigation'): { openList(): void } | undefined
           effect(init: () => () => void, description?: string): void
           provide(
             name: 'xiaozhiClient',
