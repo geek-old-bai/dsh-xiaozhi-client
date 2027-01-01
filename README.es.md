@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.8</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.9</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -58,7 +58,7 @@ Los modelos se descargan cuando hacen falta. La frase se detecta localmente. Las
 | Instalar desde Git en el escritorio | [Pegar la URL de Git](#git-url) |
 | Desarrollar o actualizar | [Clonar](#clone) → [Compilar y comprobar](#build) |
 
-El escritorio y la web usan los perfiles `desktop` y `web` respectivamente. Habilita una sola copia por perfil. Si usas una versión personalizada, prueba en otro perfil y comprueba que tu interfaz admita la versión 0.6.8. Los comandos usan Windows PowerShell.
+El escritorio y la web usan los perfiles `desktop` y `web` respectivamente. Habilita una sola copia por perfil. Si usas una versión personalizada, prueba en otro perfil y comprueba que tu interfaz admita la versión 0.6.9. Los comandos usan Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -94,7 +94,7 @@ pnpm check
 Esta salida indica que la compilación y las cuatro comprobaciones locales se completaron correctamente. El último comando imprime la ruta para instalar en el escritorio.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.8 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.9 · 4/4 本地接口通过
 ```
 
 La comprobación se ejecuta en otro proceso sin activar el micrófono, descargar modelos ni contactar con Xiaozhi. Para comprobar la ventana abierta de DSH, consulta [Integración de voz](#voice).
@@ -320,6 +320,8 @@ Usa `dsh_task_report` con `all` para el resumen por espacio, `workspace` con un 
 Pide «Lee el resumen de la tarea actual» para consultar `summary`. Si no hay informe, el cliente puede revisar hasta 512 eventos recientes de la conversación seleccionada y, si el último turno terminó, devolver un resumen con los datos sensibles filtrados. Los resultados anteriores no se leen automáticamente. Despliega la etiqueta sobre la respuesta para ver el nombre de la herramienta.
 
 El robot flotante permite iniciar una llamada. Puedes ocultarlo y cambiar el tiempo de inactividad de 240 segundos en los ajustes de llamada. El temporizador se reinicia al terminar todas las tareas. Tras un corte de red o un cierre por inactividad, un informe nuevo vuelve a conectar la llamada y activa el micrófono si los informes automáticos están habilitados. Colgar manualmente cancela la espera. Puedes desactivar la reconexión. Usa `latest` para consultar el último resumen.
+
+Las extensiones pueden ocultar el acceso lateral y el robot sin cortar la llamada compartida mediante `ui.controlVisibility?.({ sidebar: false, floating: false })`. Llama a `dispose()` en el objeto devuelto para restaurar la configuración anterior.
 
 </details>
 

@@ -66,7 +66,7 @@ export function bindReportControls(root: ShadowRoot, core: XiaozhiService, lifet
   const delivery = el<HTMLSelectElement>('reportDelivery')
   const policy = el<HTMLElement>('reportPolicy')
   const sync = () => {
-    reports.disabled = core.taskReports.mode() === 'custom'
+    reports.disabled = core.taskReports.managed?.() || core.taskReports.mode() === 'custom'
     local.disabled = core.taskReports.mode() !== 'client'
     local.checked = !local.disabled && core.taskReports.localReadout()
     reconnect.disabled = !local.checked
@@ -90,7 +90,7 @@ export function bindReportControls(root: ShadowRoot, core: XiaozhiService, lifet
     sync()
   }
   reports.onchange = () => {
-    core.taskReports.enabled(reports.checked)
+    if (!reports.disabled) core.taskReports.enabled(reports.checked)
     sync()
   }
   lifetime.addEventListener('abort', core.taskReports.subscribe(sync), { once: true })

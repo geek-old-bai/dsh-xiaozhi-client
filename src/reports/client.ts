@@ -54,6 +54,7 @@ export function reportSettingsChanged() {
   changes().dispatchEvent(new Event('mode'))
 }
 export const taskReports: TaskReportsUI = {
+  managed: () => overrides.size > 0,
   mode() {
     const override = [...overrides.values()].at(-1)
     if (override) return override

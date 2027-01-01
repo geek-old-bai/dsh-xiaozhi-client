@@ -9,8 +9,10 @@ import { controller } from './controller.ts'
 import { splitCaption, toolLabels } from './chat/tool-caption.ts'
 import { defaultPanel } from './panel.ts'
 import { locale } from '../locale/view.ts'
+import { createVisibility } from './visibility.ts'
 
 export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
+  const visibility = createVisibility(lifetime)
   const layers = new Map<symbol, PanelOptions>()
   const panels = new Set<(options: PanelOptions) => void>()
   const occupied = new WeakSet<HTMLElement>()
@@ -41,10 +43,10 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
   let views = 0
   function refreshRobot() {
     if (!shared) return
-    const enabled = !current().hidden?.includes('floating')
-    if (!views && !enabled) shared.session.hangup()
+    const enabled = visibility.get().floating && !current().hidden?.includes('floating')
     shared.robot.enable(enabled, !views)
   }
+  visibility.subscribe(refreshRobot)
   function attach(open: () => void) {
     const link = (shared ??= connection(open))
     refreshRobot()
@@ -87,7 +89,8 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
       }
       clear()
       previous = next
-      robot.enable(!next.hidden?.includes('floating'), false)
+      if (sidebar) refreshRobot()
+      else robot.enable(!next.hidden?.includes('floating'), false)
       const { signal } = (view = new AbortController())
       const panel: PanelContext = {
         signal,
@@ -183,6 +186,7 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
     return dispose
   }
   const ui: XiaozhiUI = {
+    controlVisibility: visibility.control,
     locale,
     toolCaption(raw, streaming) {
       const caption = splitCaption(raw, streaming)
@@ -206,5 +210,10 @@ export function createUI(core: XiaozhiService, lifetime: AbortSignal) {
     },
     mount: (host, options = {}) => mount(host, options),
   }
-  return { ui, attach, sidebar: (host: HTMLElement, open: () => void) => mount(host, current(), open) }
+  return {
+    ui,
+    attach,
+    visibility,
+    sidebar: (host: HTMLElement, open: () => void) => mount(host, current(), open),
+  }
 }

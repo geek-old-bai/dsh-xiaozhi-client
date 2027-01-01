@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.8</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.9</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -58,7 +58,7 @@
 | 데스크톱에 Git으로 바로 설치 | [Git 주소 붙여넣기](#git-url) |
 | 개발 및 업데이트 | [복제](#clone) → [빌드와 점검](#build) |
 
-데스크톱과 웹은 각각 `desktop`과 `web` 프로필을 사용합니다. 프로필마다 같은 이름의 클라이언트는 하나만 켜세요. 맞춤 버전이 있다면 별도 프로필에서 UI 플러그인이 0.6.8과 호환되는지 확인하세요. 아래 명령은 Windows PowerShell용입니다.
+데스크톱과 웹은 각각 `desktop`과 `web` 프로필을 사용합니다. 프로필마다 같은 이름의 클라이언트는 하나만 켜세요. 맞춤 버전이 있다면 별도 프로필에서 UI 플러그인이 0.6.9과 호환되는지 확인하세요. 아래 명령은 Windows PowerShell용입니다.
 
 <a id="zip"></a>
 
@@ -94,7 +94,7 @@ pnpm check
 아래와 같이 표시되면 빌드와 로컬 API 네 개의 점검이 끝난 것입니다. 마지막 명령이 출력하는 경로는 데스크톱 설치에 사용합니다.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.8 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.9 · 4/4 本地接口通过
 ```
 
 점검은 별도 프로세스에서 진행하며 마이크 사용, 모델 다운로드, 샤오즈 연결이 필요 없습니다. 실행 중인 DSH 창에서 확인하는 방법은 [음성 연동](#voice)을 참고하세요.
@@ -320,6 +320,8 @@ export function apply(ctx: {
 “현재 작업 요약을 읽어 줘”라고 말하면 `summary`로 조회할 수 있습니다. 수신한 결과가 없으면 선택한 대화의 최근 이벤트를 최대 512개까지 확인하고 마지막 대화가 완료된 경우 민감한 정보를 걸러 낸 요약을 반환합니다. 이전 결과는 자동으로 읽지 않습니다. 답변 위의 도구 표시를 펼치면 도구 이름을 볼 수 있습니다.
 
 플로팅 로봇을 누르면 통화가 시작됩니다. 통화 설정에서 로봇을 숨기거나 기본 대기 시간 240초를 변경할 수 있습니다. 모든 작업이 끝나면 타이머가 다시 시작됩니다. 자동 보고가 켜져 있으면 대기 시간 초과나 연결 끊김 후 새 보고가 도착할 때 통화와 마이크가 켜집니다. 직접 끊으면 다시 연결하지 않습니다. 설정에서 재연결을 끌 수 있습니다. 최신 요약은 `latest`로 확인하세요.
+
+확장 프로그램은 `ui.controlVisibility?.({ sidebar: false, floating: false })`로 통화를 유지하면서 사이드바 아이콘과 로봇을 숨길 수 있습니다. 반환된 객체의 `dispose()`를 호출하면 원래 설정으로 돌아갑니다.
 
 </details>
 

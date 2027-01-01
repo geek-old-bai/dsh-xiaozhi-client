@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.8</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.9</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -79,7 +79,7 @@
 | 桌面端从 Git 仓库直接安装 | [粘贴 Git 地址](#git-url) |
 | 修改代码或跟进更新 | [Git 克隆](#clone) → [构建并自检](#build) |
 
-桌面版和 Web 版分别使用 `desktop` 和 `web` 配置。每份配置只启用一个同名客户端。如果已安装定制版，请在独立配置中试用，先确认界面插件兼容 0.6.8。以下命令使用 Windows PowerShell。
+桌面版和 Web 版分别使用 `desktop` 和 `web` 配置。每份配置只启用一个同名客户端。如果已安装定制版，请在独立配置中试用，先确认界面插件兼容 0.6.9。以下命令使用 Windows PowerShell。
 
 <a id="zip"></a>
 
@@ -115,7 +115,7 @@ pnpm check
 看到以下结果，说明本地构建和四个接口的探测都已通过。最后一条命令会打印插件目录，桌面端安装时要用到它。
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.8 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.9 · 4/4 本地接口通过
 ```
 
 自检在独立进程里运行，不开麦、不下载模型、不连接小智。要确认正在运行的 DSH 窗口已加载服务，请看[接入语音](#voice)。
@@ -239,7 +239,23 @@ ctx.effect(() => ui.register({
 
 同一侧栏以最后注册的界面为准。更换默认通话控件时会等待通话结束。自定义界面需保留挂断入口，使用 `panel.signal` 清理监听，不要记录激活码。详见 [TypeScript 接口](types/ui.d.ts)。
 
-自带悬浮控件的插件可在 `ui.register` 的顶层选项中设置 `hidden: ['floating']`，并通过 `panel.snapshot().taskRunning` 读取任务状态。隐藏默认机器人后，卸载侧栏会结束该面板的通话，避免麦克风在没有控制入口时保持开启。独立挂载的 `ui.mount` 仍在销毁时挂断。
+自带悬浮控件的插件可在 `ui.register` 的顶层选项中设置 `hidden: ['floating']`，并通过 `panel.snapshot().taskRunning` 读取任务状态。独立挂载的 `ui.mount` 仍在销毁时挂断。
+
+### 隐藏侧栏入口和机器人
+
+从 0.6.9 起，插件可单独控制两个入口。隐藏侧栏时保留已经打开的面板、草稿和共享通话。需要临时打开面板时，使用 DSH 设置中的「小智客户端 → 打开小智客户端」。机器人关闭后，后台通话期间仍有精简的麦克风控制按钮，挂断后消失。
+
+```ts
+ctx.effect(() => {
+  const control = ui.controlVisibility?.({ sidebar: false, floating: true })
+  if (!control) return () => {}
+  // 修改时传入这一插件的完整偏好。省略的选项恢复默认。
+  control.update({ sidebar: false, floating: false })
+  return () => control.dispose()
+})
+```
+
+每个扩展独立持有控制权，只有所有扩展都允许显示时入口才会出现。此接口不会改写用户的通话设置，也不会替用户打开已关闭的机器人。
 
 ### 直接调用语音服务
 

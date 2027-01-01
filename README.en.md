@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.8</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.9</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -36,7 +36,9 @@ Enable custom plugin indexes in DSH and add `https://raw.githubusercontent.com/g
 
 The floating robot appears when the plugin loads. Click it to connect. Hide it in **Call settings**. The microphone stays off until you start a call. During a background call, a microphone control lets you disconnect even if you hide the robot.
 
-The idle timer defaults to 240 seconds. Change it or disable it under **Call settings**. It restarts after all foreground and background tasks finish. The server may still disconnect. Extensions can read `panel.snapshot().taskRunning` and hide the robot via `ui.register({ hidden: ['floating'] })`. This extension override ends the call when the sidebar unmounts. Disposing an independent `ui.mount` ends its call.
+The idle timer defaults to 240 seconds. Change it or disable it under **Call settings**. It restarts after all foreground and background tasks finish. The server may still disconnect. Extensions can read `panel.snapshot().taskRunning`.
+
+Extensions can call `ui.controlVisibility?.({ sidebar: false, floating: false })` to hide both entries without ending the shared call. Dispose the returned control to restore the previous settings. Disposing an independent `ui.mount` ends its call.
 
 **Reconnect on new reports** is enabled by default. After an idle timeout or dropped voice call, the client waits locally with the microphone off. A new task report reconnects to the same service and enables the microphone. Hanging up, hiding the window or turning off automatic reports cancels the wait. Ask Xiaozhi to use `dsh_task_report` with `latest` for the most recent summary, including background tasks.
 
@@ -70,7 +72,7 @@ Speech models download on demand. Wake detection runs locally. Official calls re
 | Install directly from Git on desktop | [Paste a Git URL](#git-url) |
 | Develop or track updates | [Clone](#clone) → [Build and check](#build) |
 
-Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.8. Commands below use Windows PowerShell.
+Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.9. Commands below use Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -106,7 +108,7 @@ pnpm check
 The following output means the build and all four local endpoint checks passed. The final command prints the folder path to use on desktop.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.8 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.9 · 4/4 本地接口通过
 ```
 
 The check runs in a separate process without opening the microphone, downloading models or contacting Xiaozhi. To verify the service in a running DSH window, see [Voice integration](#voice).

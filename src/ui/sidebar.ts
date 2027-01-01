@@ -5,6 +5,7 @@
 import type { XiaozhiService } from '../service.ts'
 import { mountSettings } from './report-settings.ts'
 import { locale } from '../locale/view.ts'
+import { bindSidebarEntry, type Visibility } from './visibility.ts'
 type Dispose = () => void
 type ReactHost = {
   createElement(tag: string, props: Record<string, unknown>, ...children: unknown[]): unknown
@@ -26,6 +27,7 @@ export function registerSidebar(
   id: string,
   core: XiaozhiService,
   mount: (host: HTMLElement, open: () => void) => Dispose,
+  visibility: Visibility,
 ) {
   const { createElement: h, useRef, useEffect } = react
   function Panel() {
@@ -101,14 +103,6 @@ export function registerSidebar(
         },
         Icon,
       )
-    let dispose = register()
-    const off = locale.subscribe(() => {
-      dispose()
-      dispose = register()
-    })
-    return () => {
-      off()
-      dispose()
-    }
+    return bindSidebarEntry(visibility, register, (fn) => locale.subscribe(fn))
   })
 }

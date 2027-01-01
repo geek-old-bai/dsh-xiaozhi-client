@@ -6,6 +6,8 @@
 export type ReportMode = 'client' | 'custom' | 'off'
 export interface TaskReportsUI {
   mode(): ReportMode
+  /** An extension currently controls whether built-in reports are available. */
+  managed?(): boolean
   /** Defaults to local for official calls and text for self-hosted calls. */
   delivery(value?: 'xiaozhi' | 'local', server?: ServerProfile['kind']): 'xiaozhi' | 'local'
   localReadout(value?: boolean): boolean
@@ -96,7 +98,21 @@ export interface ClientLocale {
   text(source: string, extra?: Readonly<Record<string, readonly string[]>>): string
   bind(root: ShadowRoot, extra?: Readonly<Record<string, readonly string[]>>): () => void
 }
+export interface ClientVisibility {
+  /** Show the DSH sidebar entry. Does not dispose the panel or stop the session. */
+  sidebar?: boolean
+  /** Show the floating robot if also allowed by the client's own settings. */
+  floating?: boolean
+}
+export interface VisibilityControl {
+  /** Replace this extension's policy. Omitted fields permit the default. */
+  update(options: ClientVisibility): void
+  /** Remove this extension's policy without changing anyone else's settings. */
+  dispose(): void
+}
 export interface XiaozhiUI {
+  /** Available from 0.6.9. Each extension owns a separate, reversible policy. */
+  controlVisibility?(options: ClientVisibility): VisibilityControl
   /** Format an assistant caption for a custom view, without running tools. */
   toolCaption?(raw: string, streaming?: boolean): { body: string; label: string; names: string[] }
   readonly locale: ClientLocale

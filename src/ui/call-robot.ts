@@ -225,13 +225,16 @@ export function callRobot(panel: PanelContext, open?: () => void) {
     if (last === key) return
     last = key
     const idle = state.phase === 'idle'
-    if (!enabled || (idle && !open) || (!floating && (idle || !background))) {
+    const showRobot = enabled && floating
+    // A hidden mascot must not strand a live microphone after leaving
+    // the panel. Keep only the compact call control until hangup.
+    if ((idle && !open) || (!showRobot && (idle || !background))) {
       robot?.close()
       robot = undefined
     } else {
       robot ??= mountRobot(panel, open)
       robot.host.toggleAttribute('data-panel', !background)
-      robot.host.toggleAttribute('data-compact', !floating)
+      robot.host.toggleAttribute('data-compact', !showRobot)
       robot.render()
     }
   }

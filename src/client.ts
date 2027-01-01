@@ -31,7 +31,7 @@ window.__ModuleLoader__.load({
             else throw Error('Unavailable')
           },
         )
-        const { ui, sidebar, attach } = createUI(core, lifetime.signal)
+        const { ui, sidebar, visibility, attach } = createUI(core, lifetime.signal)
         ctx.provide('xiaozhiClient', { ...core, ui })
         ctx.inject?.(['locale'], (scope) => {
           if (scope.locale) scope.effect(() => followLocale(scope.locale), 'Xiaozhi: follow DSH language')
@@ -50,7 +50,7 @@ window.__ModuleLoader__.load({
               () => attach(() => scope.layout.selectPanel(ui.panelId)),
               'Xiaozhi: floating controls',
             )
-          registerSidebar(scope, require('react'), ui.panelId, core, sidebar)
+          registerSidebar(scope, require('react'), ui.panelId, core, sidebar, visibility)
         })
       },
     }
