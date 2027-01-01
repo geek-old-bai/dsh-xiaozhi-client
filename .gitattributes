@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.wasm binary
+vendor/** -text
+dist/** -text linguist-generated=true
+models/** -text

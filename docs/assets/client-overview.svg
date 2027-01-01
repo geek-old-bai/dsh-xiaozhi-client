@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="318" viewBox="0 0 1080 318" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: 2026 geek-old-bai
+       SPDX-License-Identifier: MIT
+       https://github.com/geek-old-bai/dsh-xiaozhi-client -->
+  <title id="title">小智客户端在 DSH 中的接入方式</title>
+  <desc id="desc">界面插件调用前端服务，项目插件在宿主端注册 MCP 工具。小智客户端负责与小智官方服务通信。</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".6">
+      <stop stop-color="#101932"/><stop offset="1" stop-color="#132844"/>
+    </linearGradient>
+    <linearGradient id="accent">
+      <stop stop-color="#6bdeef"/><stop offset="1" stop-color="#91f5c3"/>
+    </linearGradient>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#b0d6ff" opacity=".14"/>
+    </pattern>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
+      <path d="M0 0 6 3 0 6Z" fill="#87dfe1"/>
+    </marker>
+  </defs>
+  <rect width="1080" height="318" rx="24" fill="url(#night)"/>
+  <rect width="1080" height="318" rx="24" fill="url(#grid)"/>
+  <g font-family="system-ui, 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">
+    <rect x="428" y="20" width="224" height="52" rx="26" fill="#203b55" stroke="#4c7088"/>
+    <path transform="translate(-12 0)" d="M462 53h23a7 7 0 0 0 0-14 10 10 0 0 0-19 2 6 6 0 0 0-4 12Z" fill="none" stroke="#97edeb" stroke-width="2.5"/>
+    <text x="562" y="54" font-size="22" fill="#eef7ff" font-weight="600">小智官方服务</text>
+    <g stroke="#87dfe1" stroke-width="2.5" marker-end="url(#arrow)">
+      <path d="M540 83v47" marker-start="url(#arrow)"/>
+      <path d="M253 212h102"/>
+      <path d="M827 212H725"/>
+    </g>
+    <g fill="#b4d3e8" font-size="19">
+      <text x="614" y="113">WebSocket</text>
+      <text x="304" y="196">调用</text>
+      <text x="776" y="196">注册</text>
+    </g>
+    <g stroke="#4c6788" fill="#1c304e">
+      <rect x="25" y="137" width="218" height="150" rx="20"/>
+      <rect x="837" y="137" width="218" height="150" rx="20"/>
+    </g>
+    <g stroke="#a3c7ff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="113" y="159" width="42" height="32" rx="6"/>
+      <path d="M113 169h42M120 164h1m6 0h1m-5 16h5l3-4 6 9 3-5h5"/>
+      <path d="m935 162-13 13 13 13m22-26 13 13-13 13m-7-29-8 32"/>
+    </g>
+    <g fill="#fff" font-size="25" font-weight="650">
+      <text x="134" y="227">界面插件</text>
+      <text x="946" y="227">项目插件</text>
+    </g>
+    <g fill="#bed2ea" font-size="19">
+      <text x="134" y="260">激活 · 通话按钮</text>
+      <text x="946" y="260">MCP 工具与权限</text>
+    </g>
+    <rect x="366" y="137" width="348" height="150" rx="20" fill="url(#accent)"/>
+    <g stroke="#0b3e4a" stroke-width="5" stroke-linecap="round">
+      <path d="M492 172v6m12-12v18m12-24v30m12-20v10m12-26v42m12-35v28m12-22v16m12-21v26m12-16v6"/>
+    </g>
+    <text x="540" y="229" font-size="27" font-weight="700" fill="#0a2c3e">dsh-xiaozhi-client</text>
+    <text x="540" y="261" font-size="20" fill="#0c454f">设备连接 · 语音处理 · 工具调用</text>
+  </g>
+</svg>

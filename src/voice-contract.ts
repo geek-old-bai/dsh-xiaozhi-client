@@ -1,0 +1,91 @@
+// SPDX-FileCopyrightText: 2026 geek-old-bai
+// SPDX-License-Identifier: MIT
+// https://github.com/geek-old-bai/dsh-xiaozhi-client
+
+import manifest from '../package.json' with { type: 'json' }
+import { OTA_CHANNEL } from './official-contract.ts'
+
+export const SPEECH_PATH = OTA_CHANNEL + '/local-speech'
+export const DEVICE_PATH = OTA_CHANNEL + '/voice-device'
+export const MODEL_PATH = OTA_CHANNEL + '/offline-model'
+export const MODEL_VAD_TAG = 'xiaozhi-silero-ms-v1'
+export const MODEL_TAG = 'xiaozhi-zipformer-v1'
+export const MODEL_SPEAKER_TAG = 'xiaozhi-speaker-v1'
+export const MODEL_STREAM_TAG = 'xiaozhi-stream-asr-v1'
+export const SPEECH_TAG = 'windows-speech-v1'
+export const DEVICE_TAG = 'xiaozhi-device-v1'
+export const MODEL_PROBE_TAG = 'xiaozhi-model-probe-v1'
+export const clientVersion = manifest.version
+// Shared wire contract. Product releases change independently of the ABI.
+export const voiceRevision = '0.6.0'
+export const maxSpeechBody = 642000
+export const maxDeviceBody = 8192
+export type VoiceTarget = { kind: 'official' } | { kind: 'local'; ota: string; wsPort?: number }
+export type VoiceOperation = 'listen' | 'opus' | 'finish' | 'abort'
+
+export type CompanionAsr = 'auto' | 'sensevoice' | 'windows'
+export function validAsr(value: unknown): value is CompanionAsr {
+  return value === 'auto' || value === 'sensevoice' || value === 'windows'
+}
+
+export type SpeechRequest =
+  | { op: 'info' }
+  | { op: 'tts-info' }
+  | { op: 'kokoro-info' }
+  | { op: 'kokoro-download' }
+  | { op: 'speak-dsh'; text: string }
+  | { op: 'wake'; word: string; data: string }
+  | {
+      op: 'speak'
+      text: string
+      language: 'zh-CN' | 'en-US'
+      slow?: boolean
+      engine?: 'kokoro'
+    }
+  | { op: 'command'; data: string }
+  | { op: 'companion-info'; asr: CompanionAsr }
+  | { op: 'transcribe'; asr: CompanionAsr; data: string; commandsOnly?: true }
+  | { op: 'recognize' | 'dictate'; data: string }
+
+export type SpeechResult = {
+  ok: boolean
+  confidence?: number
+  message?: string
+  speech?: boolean
+  english?: boolean
+  recognition?: boolean
+  /** DSH local speech provider (sensevoice-local) can transcribe companion commands. */
+  commands?: boolean
+  asr?: Exclude<CompanionAsr, 'auto'>
+  /** DSH text-to-speech (cloud provider) is ready for verbatim readout. */
+  dshSpeak?: boolean
+  data?: string
+  text?: string
+  kokoro?: KokoroStatus
+}
+export type KokoroStatus = {
+  installed: boolean
+  installing: boolean
+  phase: 'idle' | 'downloading' | 'extracting' | 'verifying' | 'done' | 'error'
+  loaded: number
+  size: number
+  error?: string
+}
+
+export function validWakeWord(word: unknown): word is string {
+  return typeof word === 'string' && /^[\u4e00-\u9fff]{3,8}$/u.test(word)
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function plainAudio(value: unknown, max: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= max &&
+    value.length % 4 === 0 &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(value)
+  )
+}

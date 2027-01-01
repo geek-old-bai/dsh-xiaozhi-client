@@ -1,0 +1,84 @@
+{
+  "name": "@geek-old-bai/dsh-xiaozhi-client",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "description": "DeepSeek Harness 小智客户端基础服务，提供 OTA、语音通话、离线语音前端和可扩展 MCP 工具",
+  "author": "geek-old-bai",
+  "license": "MIT",
+  "homepage": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/geek-old-bai/dsh-xiaozhi-client.git"
+  },
+  "bugs": {
+    "url": "https://github.com/geek-old-bai/dsh-xiaozhi-client/issues"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./mcp": { "types": "./types/mcp.d.ts" },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "types/mcp.d.ts",
+    "dist/index.js",
+    "dist/client.js",
+    "dist/native-inference.js",
+    "dist/client.speech060.js",
+    "dist/windows-speech.ps1",
+    "dist/windows-call-state.ps1",
+    "dist/LICENSE-WebRTC.txt",
+    "dist/licenses",
+    "cordis.patch.yml",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md",
+    "README.en.md",
+    "README.es.md",
+    "README.ja.md",
+    "README.ru.md",
+    "README.ko.md",
+    "docs/assets",
+    "scripts/check.ts"
+  ],
+  "dependencies": {
+    "sherpa-onnx-node": "1.13.8",
+    "ws": "^8.18.0",
+    "@foxglove/wasm-bz2": "0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.0-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@ai-ecoverse/wasm-webrtc-audio-processing": "2.1.0-2",
+    "@echogarden/fvad-wasm": "0.2.0",
+    "@types/node": "24.19.5",
+    "@types/ws": "8.18.1",
+    "esbuild": "0.28.2",
+    "path-browserify": "1.0.1",
+    "pinyin-pro": "3.29.5",
+    "sherpa-onnx": "2.0.4",
+    "tslib": "2.9.1",
+    "typescript": "6.0.3"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && node scripts/build.ts",
+    "test": "node scripts/verify.ts && node --test \"tests/*.test.ts\"",
+    "pack:local": "node scripts/verify.ts --pack",
+    "check": "node scripts/check.ts"
+  }
+}

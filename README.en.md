@@ -1,0 +1,328 @@
+<p align="center">
+  <a href="README.md">简体中文</a> · <b>English</b> · <a href="README.ja.md">日本語</a> · <a href="README.ru.md">Русский</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a>
+</p>
+
+<h1 align="center">Xiaozhi Client for DSH</h1>
+
+<p align="center">
+  Add Xiaozhi voice calls to a <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> plugin and let people use your tools by voice.
+</p>
+
+<p align="center">
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.0</code> · TypeScript · <a href="LICENSE">MIT</a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> · <a href="#voice">Voice integration</a> · <a href="#mcp">MCP tools</a> · <a href="#privacy">Privacy</a> · <a href="#faq">FAQ</a>
+</p>
+
+![A UI plugin handles calls. A project plugin registers MCP tools. The client connects to Xiaozhi, processes audio and routes tool calls.](docs/assets/client-overview.en.svg)
+
+> **Where is the call button?** This plugin provides a service for other DSH plugins. A compatible UI plugin supplies activation and call controls. Installing the service alone adds an entry to the plugin list. It leaves the microphone off and makes no connection to Xiaozhi.
+
+## What you can build
+
+### Talk to Xiaozhi from your own interface
+
+Wire up activation, calling, wake and hang-up controls. After enabling voice, say “你好小智” to wake Xiaozhi. You can interrupt a reply by speaking. The client handles official OTA requests, WebSocket connections and Opus audio, and tries to reconnect after a brief outage.
+
+### Give Xiaozhi a tool
+
+> **You**　Use the conversion tool to convert 3 centimeters to millimeters.<br>
+> **Example plugin**　Receives `{"cm":3}` and returns “30 mm”.
+
+This simulated call uses the [TypeScript example](#mcp) below. Only `self.get_device_status` is built in. It reports connectivity and audio format. Project plugins register and remove their own tools. DSH task control, progress announcements and drawing belong to those plugins.
+
+### Detect speech locally and choose your models
+
+The defaults are **Sherpa-ONNX** for the Chinese wake phrase, **Silero VAD** for speech detection and **WebRTC AEC3** for echo cancellation. Optional features include speaker verification, streaming recognition and Kokoro speech synthesis. Chat can use the DSH default model or one selected by the calling plugin.
+
+Speech models download on demand. Wake detection runs locally. Official calls require a network connection and send audio to Xiaozhi. [Model sources and downloads](models/NOTICE.md) · [Data sharing](#privacy)
+
+<a id="install"></a>
+
+## Installation
+
+**No npm release yet.** Use Git, a source ZIP or a local folder. The package is `@geek-old-bai/dsh-xiaozhi-client` and the host plugin ID is `geek-old-bai-xiaozhi-client`. Both this and the legacy client provide `xiaozhiClient`. Enable only one per profile.
+
+| Goal | Steps |
+| --- | --- |
+| Try DSH Desktop | [Extract](#zip) → [Build and check](#build) → [Add the folder](#local) |
+| Use DSH Web | [Build and check](#build) → [Install with the CLI](#cli) |
+| Install directly from Git on desktop | [Paste a Git URL](#git-url) |
+| Develop or track updates | [Clone](#clone) → [Build and check](#build) |
+
+Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.0. Commands below use Windows PowerShell.
+
+<a id="zip"></a>
+
+### 1. Prepare the source
+
+Extract the ZIP and open the folder containing `package.json`, `cordis.patch.yml` and `src`. Skip extraction if you already have the source. You can also use **Code → Download ZIP** on GitHub.
+
+<a id="build"></a>
+
+### 2. Build and check
+
+Use Node.js 24 or later. Open PowerShell in the plugin root. Choose npm or pnpm. Use a clean source folder when switching package managers.
+
+**npm (default)**
+
+```powershell
+npm ci
+npm run build
+npm run check
+(Get-Location).Path
+```
+
+<details>
+<summary><b>pnpm (tested with 12.4.1)</b></summary>
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm build
+pnpm check
+(Get-Location).Path
+```
+
+</details>
+
+The following output means the build and all four local endpoint checks passed. The final command prints the folder path to use on desktop.
+
+```text
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.0 · 4/4 本地接口通过
+```
+
+The check runs in a separate process without opening the microphone, downloading models or contacting Xiaozhi. To verify the service in a running DSH window, see [Voice integration](#voice).
+
+<a id="local"></a>
+
+### 3. Add the plugin to DSH
+
+**Desktop** Open **Plugins → Add plugin → Install third-party plugin**. Select or paste the folder from step 2. Check that it directly contains `package.json`, `cordis.patch.yml` and `dist/`. Install and verify that `@geek-old-bai/dsh-xiaozhi-client` is enabled. Keep the folder in place as DSH links to it.
+
+<a id="cli"></a>
+
+**Web** In the same directory, check that `dsh` is available and add the plugin to the `web` profile.
+
+```powershell
+dsh --version
+$pluginPath = (Get-Location).Path
+dsh plugin --profile web add "$pluginPath"
+dsh plugin --profile web list '@geek-old-bai/dsh-xiaozhi-client'
+dsh web --dump-config | Select-String -SimpleMatch '@geek-old-bai/dsh-xiaozhi-client'
+```
+
+Once the plugin appears in both the list and the configuration, run `dsh web`. Save your work before restarting an existing Web process. Use `dsh.cmd` if PowerShell blocks `dsh.ps1`. These commands affect only Web. The desktop app manages its own profile.
+
+### Install from Git
+
+<a id="git-url"></a>
+
+<details>
+<summary><b>Use a Git URL on desktop or Web</b></summary>
+
+1. In DSH, open **Plugins → Add plugin → Install third-party plugin**.
+2. Paste the full Git URL.
+
+   ```text
+   https://github.com/geek-old-bai/dsh-xiaozhi-client.git
+   ```
+
+3. Verify the source is `geek-old-bai/dsh-xiaozhi-client` and confirm. The repository includes a prebuilt `dist` folder.
+4. Check that `@geek-old-bai/dsh-xiaozhi-client` is enabled in the plugin list.
+
+If DSH needs an explicit Git scheme, use `git+https://github.com/geek-old-bai/dsh-xiaozhi-client.git`. For `Repository not found`, check repository visibility and your access.
+
+**Web** Use the command below instead of adding a folder. Then [verify and start Web](#cli).
+
+```powershell
+dsh plugin --profile web add github:geek-old-bai/dsh-xiaozhi-client
+```
+
+</details>
+
+<a id="clone"></a>
+
+<details>
+<summary><b>Clone and update the source</b></summary>
+
+Run these commands where you want to keep the plugin.
+
+```powershell
+git clone https://github.com/geek-old-bai/dsh-xiaozhi-client.git
+Set-Location .\dsh-xiaozhi-client
+```
+
+[Build and check](#build), then [add to DSH](#local). For updates, end any call, run `git pull --ff-only` in the repository and repeat the build and check with the same package manager.
+
+</details>
+
+<a id="voice"></a>
+
+## Voice integration
+
+Declare `inject: ['xiaozhiClient']` in the **UI plugin’s frontend entry point**. Access the service through `ctx.xiaozhiClient`. Bind activation, calling and hanging up to user actions.
+
+| User action | UI plugin response |
+| --- | --- |
+| Open voice panel | Check the host connection with `client.checkVoiceRoutes(signal)`. |
+| Pair for the first time | Run `client.ota.check(signal)`. Show the code request button only if activation is required. |
+| Start a call | Keep the `call` returned by `client.callCurrent(events)` and run `await call.start()`. |
+| Check status and captions | Use `events.state` for call state and `events.caption` for both speakers’ text. |
+| Wake, interrupt or hang up | Call `call.wakeNow()`, `call.interrupt()` or `call.close()` respectively. |
+
+<details>
+<summary><b>Check voice services in the current DSH window</b></summary>
+
+```ts
+async function checkClient(ctx: {
+  xiaozhiClient: {
+    version: string
+    checkVoiceRoutes(signal: AbortSignal): Promise<{ ok: boolean; message: string }>
+  }
+}) {
+  const client = ctx.xiaozhiClient
+  const result = await client.checkVoiceRoutes(AbortSignal.timeout(8000))
+  return { version: client.version, ...result }
+}
+```
+
+After the UI loads, run `const result = await checkClient(ctx)` and display `result.message`. If `result.ok` is `false`, resolve the issue before enabling calls.
+
+</details>
+
+<details>
+<summary><b>Check and activate a device</b></summary>
+
+After obtaining `ctx.xiaozhiClient`, follow this sequence. Let the user initiate each network request.
+
+| Action | Method | Result |
+| --- | --- | --- |
+| Last check | `client.ota.last(signal)` | Read the local record. `null` means none exists. |
+| Check official device | `client.ota.check(signal)` | Query OTA online. Show the code button for `activation-required`. |
+| Request code | `client.ota.activation('get-activation-code', signal)` | Only display the six-digit code temporarily when `state === 'code'`. Enter it in the [Xiaozhi console](https://xiaozhi.me/console/). |
+| Check pairing | `client.ota.activation('check-device-binding', signal)` | `bound` means paired. For `pending`, wait. |
+
+Here `client` is `ctx.xiaozhiClient`. Create an `AbortController` for each operation, pass its `signal` and call `abort()` when the panel closes. Never log activation codes. See the [activation contract](src/activation-contract.ts).
+
+</details>
+
+<details>
+<summary><b>Observe local wake state</b></summary>
+
+Register the observer in the UI plugin’s `apply(ctx)`. Subscribing leaves the microphone off. The effect cleans up on disposal.
+
+```ts
+const controller = new AbortController()
+ctx.effect(() => () => controller.abort(), 'Release Xiaozhi subscription')
+ctx.xiaozhiClient.observe((state) => {
+  console.log(state.active ? state.wake : 'Microphone off')
+}, controller.signal)
+```
+
+</details>
+
+[Call events and controls](src/device/live-call.ts) · [Frontend service](src/service.ts) · [Voice settings](src/audio/settings.ts)
+
+<a id="mcp"></a>
+
+## Register MCP tools
+
+During official calls, the host exposes registered tools to Xiaozhi. MCP stays disabled for local loopback simulations. This example registers a unit converter and removes it on unload.
+
+Put this code in the **host entry point of a third-party DSH plugin**. With both projects in the same parent directory, run `npm install -D ../dsh-xiaozhi-client` or `pnpm add -D ../dsh-xiaozhi-client` in your plugin directory for local types. Enable both plugins in the same DSH profile for service injection.
+
+```ts
+import type { XiaozhiMcp } from '@geek-old-bai/dsh-xiaozhi-client/mcp'
+
+export const name = 'example-unit-tools'
+export const inject = ['xiaozhiClient']
+
+export function apply(ctx: {
+  xiaozhiClient: { mcp: XiaozhiMcp }
+  effect(init: () => () => void, description?: string): void
+}) {
+  ctx.effect(() => ctx.xiaozhiClient.mcp.registerTool(
+    {
+      name: 'example.cm_to_mm',
+      description: 'Convert centimeters to millimeters',
+      inputSchema: {
+        type: 'object',
+        properties: { cm: { type: 'number', description: 'Length in centimeters' } },
+        required: ['cm'],
+        additionalProperties: false,
+      },
+    },
+    ({ cm }, { signal }) => {
+      signal.throwIfAborted()
+      if (typeof cm !== 'number' || !Number.isFinite(cm * 10)) throw Error()
+      return `${cm * 10} mm`
+    },
+  ), 'Register Xiaozhi unit converter')
+}
+```
+
+**Try it** After enabling the example, the next `tools/list` should include device status and `example.cm_to_mm`. Ask Xiaozhi to convert 3 cm to mm using the tool. If Xiaozhi chooses to send `tools/call` with `{"cm":3}`, the result is “30 mm”. On unload, DSH runs the disposer returned through `ctx.effect` and invalidates old calls immediately. Reconnect to refresh a cached tool list.
+
+### Limits and permissions
+
+- **Registration** Up to 31 external tools per host. Names start with an ASCII letter and contain up to 64 letters, digits, dots, underscores or hyphens. The `self.` prefix is reserved. Duplicate names throw an error.
+- **Input** A flat object with up to 16 fields. Use `string`, `number`, `integer` or `boolean` with optional `enum` constraints. Mark mandatory fields with `required`. Undeclared arguments are rejected.
+- **Calls** External tools must be discovered first. Each tool can run once per turn, after the user finishes speaking and before the turn ends. Wake events and captions alone never trigger tools. Return 1–2048 characters of text within 5 seconds. Pass `signal` through asynchronous work and stop on interruption, timeout or unload.
+- **Data** Xiaozhi receives tool names, descriptions, parameter definitions and successful text results. Install trusted plugins only. Each project plugin must check permissions, obtain confirmation and redact results. Unregistering cannot reverse completed actions.
+
+[MCP types](types/mcp.d.ts) · [Tool tests](tests/mcp.test.ts)
+
+<a id="privacy"></a>
+
+## Data and privacy
+
+- Model weights are downloaded as needed and excluded from the package. See [sources, checksums and licenses](models/NOTICE.md).
+- Official wake sends the matched phrase as text by default. Official calls send speech after wake and tool results to Xiaozhi.
+- Local audio processing can be combined with a cloud model. Its provider receives conversation text and necessary context.
+- Device identities live under `DSH_HOME/dsh-xiaozhi-client/` or `.dsh/dsh-xiaozhi-client/` in your home directory if `DSH_HOME` is unset. Official and simulated identities are separate. Never commit device settings, activation codes, tokens or recordings.
+
+<a id="faq"></a>
+
+## FAQ
+
+<details>
+<summary><b>Missing buttons, dependencies or models</b></summary>
+
+| Symptom | What to check |
+| --- | --- |
+| No headset button | Install a compatible UI plugin. |
+| npm 404 | Use a full Git URL or local folder. There is no npm release yet. |
+| `Cannot find package` or endpoint 404 | Run `npm ls --omit=dev` or `pnpm list --prod` in the source folder. For missing dependencies, [rebuild and check](#build) with the original package manager. |
+| Check passes but DSH reports a version mismatch | Check the linked path and UI plugin version. Save work, end the call and reload DSH. |
+| Offline model does not respond on first use | Check download progress, connectivity and cache. Weights are downloaded separately. |
+
+</details>
+
+<details>
+<summary><b>Why can I check device status but not DSH tasks?</b></summary>
+
+`self.get_device_status` reports connectivity and audio format, for example `{"connected":true,"audio":{"sampleRate":24000,"frameMs":60}}`. It reads no conversation or task state. A plugin with task permissions must [register a tool](#mcp) for that. The client does not connect to external MCP server URLs.
+
+</details>
+
+<details>
+<summary><b>Development and tests</b></summary>
+
+| Action | npm | pnpm |
+| --- | --- | --- |
+| Type check | `npm run typecheck` | `pnpm typecheck` |
+| Build | `npm run build` | `pnpm build` |
+| Local checks | `npm run check` | `pnpm check` |
+| Full test suite | `npm test` | `pnpm test` |
+
+Full tests build the plugin, check endpoints and run local simulations. The build verifies speech libraries and generates `dist`. After dependency changes, update both lockfiles and verify installation and tests with each package manager.
+
+</details>
+
+## License
+
+Copyright (c) 2026 geek-old-bai · [MIT](LICENSE) · [Repository](https://github.com/geek-old-bai/dsh-xiaozhi-client)
+
+You may use, modify and redistribute the original code commercially. Retain the copyright and license notices. Third-party libraries and models have [separate terms](THIRD_PARTY_NOTICES.md). This client is independently developed.

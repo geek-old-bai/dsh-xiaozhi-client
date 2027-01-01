@@ -1,0 +1,328 @@
+<p align="center">
+  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.ru.md">Русский</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a>
+</p>
+
+<h1 align="center">DSH 小智客户端</h1>
+
+<p align="center">
+  为 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 插件接入小智语音通话，让用户能用一句话调用你提供的工具。
+</p>
+
+<p align="center">
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.0</code> · TypeScript · <a href="LICENSE">MIT</a>
+</p>
+
+<p align="center">
+  <a href="#install">安装插件</a>　·　<a href="#voice">接入语音</a>　·　<a href="#mcp">注册 MCP 工具</a>　·　<a href="#privacy">数据与隐私</a>　·　<a href="#faq">常见问题</a>
+</p>
+
+![接入示意图。界面插件提供通话入口，项目插件注册 MCP 工具，小智客户端负责连接官方服务、处理语音和转发工具调用。](docs/assets/client-overview.svg)
+
+> **安装后在哪里通话？** 这是供其他 DSH 插件调用的基础服务。需要配套的界面插件提供激活和通话入口。单独安装后，可以在 DSH 插件列表查看启用状态，不会新增耳机按钮、打开麦克风或连接小智。
+
+## 功能一览
+
+### 在自己的界面里和小智通话
+
+把设备激活、拨号、唤醒和挂断接到你自己的按钮上。用户开启语音后，可以说“你好小智”唤醒，听到回复时也可以插话。客户端负责官方 OTA、WebSocket 连接和 Opus 音频传输。遇到短暂断线时，客户端会尝试恢复通话。
+
+### 让小智调用你写的工具
+
+> **你**　请用换算工具把 3 厘米换成毫米。<br>
+> **示例插件**　收到 `{"cm":3}`，返回“30 毫米”。
+
+这是下方 [TypeScript 示例](#mcp) 的一次模拟调用。独立版默认只有 `self.get_device_status`，用于查询小智设备的连接状态和音频格式。项目插件可以注册自己的工具，卸载时注销。DSH 任务控制、进度播报和画板等功能由对应项目提供。
+
+### 在本机检测语音，按需选择模型
+
+默认使用 **Sherpa-ONNX** 检测中文唤醒词、**Silero VAD** 判断说话时段、**WebRTC AEC3** 处理回声。还可以启用声纹筛选、流式识别或 Kokoro 朗读。使用模型对话接口时，可以沿用 DSH 默认模型，也可以由调用方选择模型。
+
+语音模型按需下载。官方通话需要联网，唤醒词检测在本机完成，通话语音会发送给小智。[模型来源与下载说明](models/NOTICE.md) · [数据发送范围](#privacy)
+
+<a id="install"></a>
+
+## 安装插件
+
+**尚未发布到 npm。** 请从 Git、源码 ZIP 或本地目录安装。包名为 `@geek-old-bai/dsh-xiaozhi-client`，宿主插件 ID 为 `geek-old-bai-xiaozhi-client`，服务名仍为 `xiaozhiClient`。新旧版提供同名服务，请勿在同一配置中同时启用。
+
+| 你要做什么 | 从这里开始 |
+| --- | --- |
+| 在 DSH 桌面端试用 | [解压源码](#zip) → [构建并自检](#build) → [添加本地目录](#local) |
+| 在 DSH Web 版使用 | [构建并自检](#build) → [用 DSH 命令行安装](#cli) |
+| 桌面端从 Git 仓库直接安装 | [粘贴 Git 地址](#git-url) |
+| 修改代码或跟进更新 | [Git 克隆](#clone) → [构建并自检](#build) |
+
+桌面版和 Web 版分别使用 `desktop` 和 `web` 配置。每份配置只启用一个同名客户端。如果已安装定制版，请在独立配置中试用，先确认界面插件兼容 0.6.0。以下命令使用 Windows PowerShell。
+
+<a id="zip"></a>
+
+### 第一步　准备源码
+
+解压 ZIP，进入同时包含 `package.json`、`cordis.patch.yml` 和 `src` 的目录。已有源码目录可以直接开始构建。也可以从 GitHub 的 **Code → Download ZIP** 获取源码。
+
+<a id="build"></a>
+
+### 第二步　构建并自检
+
+准备 Node.js 24 或更新版本，在插件根目录打开 PowerShell。选用 npm 或 pnpm 其中一种。如果想切换包管理器，请使用一份干净的源码目录。
+
+**使用 npm（默认）**
+
+```powershell
+npm ci
+npm run build
+npm run check
+(Get-Location).Path
+```
+
+<details>
+<summary><b>使用 pnpm（已验证 12.4.1）</b></summary>
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm build
+pnpm check
+(Get-Location).Path
+```
+
+</details>
+
+看到以下结果，说明本地构建和四个接口的探测都已通过。最后一条命令会打印插件目录，桌面端安装时要用到它。
+
+```text
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.0 · 4/4 本地接口通过
+```
+
+自检在独立进程里运行，不开麦、不下载模型、不连接小智。要确认正在运行的 DSH 窗口已加载服务，请看[接入语音](#voice)。
+
+<a id="local"></a>
+
+### 第三步　添加到 DSH
+
+**桌面版** 打开 **插件 → 添加插件 → 安装第三方插件**，选择或粘贴第二步打印的目录。确认目录下直接包含 `package.json`、`cordis.patch.yml` 和 `dist/`，再安装并检查 `@geek-old-bai/dsh-xiaozhi-client` 是否已启用。DSH 会链接到该目录，请保留它。
+
+<a id="cli"></a>
+
+**Web 版** 在刚才的目录运行以下命令。先检查 `dsh` 命令是否可用，再将插件安装到 `web` 配置。
+
+```powershell
+dsh --version
+$pluginPath = (Get-Location).Path
+dsh plugin --profile web add "$pluginPath"
+dsh plugin --profile web list '@geek-old-bai/dsh-xiaozhi-client'
+dsh web --dump-config | Select-String -SimpleMatch '@geek-old-bai/dsh-xiaozhi-client'
+```
+
+确认列表和配置里都有插件名后，运行 `dsh web`。如已有 Web 进程，先保存工作再重启它。若 PowerShell 限制运行 `dsh.ps1`，可用 `dsh.cmd`。这些命令只影响 Web 版，桌面配置由桌面应用管理。
+
+### 从 Git 安装
+
+<a id="git-url"></a>
+
+<details>
+<summary><b>从 Git 地址安装到桌面版或 Web 版</b></summary>
+
+1. 打开 **DSH → 插件 → 添加插件 → 安装第三方插件**。
+2. 在地址栏粘贴完整的 Git 地址。
+
+   ```text
+   https://github.com/geek-old-bai/dsh-xiaozhi-client.git
+   ```
+
+3. 检查来源为 `geek-old-bai/dsh-xiaozhi-client`，确认安装。仓库随附编译好的 `dist`，无需手动编译。
+4. 回到插件列表，确认 `@geek-old-bai/dsh-xiaozhi-client` 已启用。
+
+如果当前 DSH 要求显式 Git 格式，可改用 `git+https://github.com/geek-old-bai/dsh-xiaozhi-client.git`。遇到 `Repository not found` 时请检查仓库是否已公开及账号权限。
+
+**Web 版** 可用下面的命令代替本地目录安装，再按[上面的步骤](#cli)检查并启动。
+
+```powershell
+dsh plugin --profile web add github:geek-old-bai/dsh-xiaozhi-client
+```
+
+</details>
+
+<a id="clone"></a>
+
+<details>
+<summary><b>克隆仓库并更新源码</b></summary>
+
+在准备长期存放插件的目录执行以下命令。
+
+```powershell
+git clone https://github.com/geek-old-bai/dsh-xiaozhi-client.git
+Set-Location .\dsh-xiaozhi-client
+```
+
+接着[构建并自检](#build)，再[添加到 DSH](#local)。后续更新时，先结束通话，在仓库目录执行 `git pull --ff-only`，再用原来的包管理器重新构建并自检。
+
+</details>
+
+<a id="voice"></a>
+
+## 接入语音
+
+**在界面插件的前端入口**声明 `inject: ['xiaozhiClient']`，通过 `ctx.xiaozhiClient` 获取服务。把激活、拨号和挂断分别绑定到用户操作上。
+
+| 用户操作 | 界面插件如何响应 |
+| --- | --- |
+| 打开语音面板 | 调用 `client.checkVoiceRoutes(signal)` 检查当前窗口是否已接通宿主。 |
+| 第一次绑定 | 调用 `client.ota.check(signal)`，需要激活时再显示获取激活码的按钮。 |
+| 点击通话 | 使用 `client.callCurrent(events)` 创建通话，保存返回的 `call`，调用 `await call.start()`。 |
+| 查看连接状态和字幕 | 用 `events.state` 更新通话状态，`events.caption` 显示双方文字。 |
+| 手动唤醒、打断或挂断 | 分别调用 `call.wakeNow()`、`call.interrupt()`、`call.close()`。 |
+
+<details>
+<summary><b>检测当前 DSH 窗口的语音服务</b></summary>
+
+```ts
+async function checkClient(ctx: {
+  xiaozhiClient: {
+    version: string
+    checkVoiceRoutes(signal: AbortSignal): Promise<{ ok: boolean; message: string }>
+  }
+}) {
+  const client = ctx.xiaozhiClient
+  const result = await client.checkVoiceRoutes(AbortSignal.timeout(8000))
+  return { version: client.version, ...result }
+}
+```
+
+界面加载后执行 `const result = await checkClient(ctx)`。将 `result.message` 显示给用户。若 `result.ok` 为 `false`，先处理提示，再启用通话入口。
+
+</details>
+
+<details>
+<summary><b>查询设备并完成激活</b></summary>
+
+以下是调用方已拿到 `ctx.xiaozhiClient` 后的操作顺序。每个联网步骤应由用户主动触发。
+
+| 用户操作 | 调用方执行 | 如何处理返回值 |
+| --- | --- | --- |
+| 查看上次检查 | `client.ota.last(signal)` | 读取本机记录。返回 `null` 表示没有记录。 |
+| 检查官方设备 | `client.ota.check(signal)` | 联网查询 OTA。出现 `activation-required` 时显示获取激活码入口。 |
+| 获取激活码 | `client.ota.activation('get-activation-code', signal)` | 仅在 `state === 'code'` 时临时显示六位码。用户在[小智官方控制台](https://xiaozhi.me/console/)输入。 |
+| 检查绑定 | `client.ota.activation('check-device-binding', signal)` | `bound` 表示已绑定，`pending` 表示仍需等待。 |
+
+这里 `client` 指 `ctx.xiaozhiClient`。每次操作创建独立的 `AbortController`，传入它的 `signal`，面板关闭时调用 `abort()`。不要把激活码写进日志。更多返回状态见 [激活协议](src/activation-contract.ts)。
+
+</details>
+
+<details>
+<summary><b>观察本机唤醒状态</b></summary>
+
+在界面插件的 `apply(ctx)` 内注册观察器。订阅本身不会开麦，关闭界面时自动退订。
+
+```ts
+const controller = new AbortController()
+ctx.effect(() => () => controller.abort(), '释放小智状态订阅')
+ctx.xiaozhiClient.observe((state) => {
+  console.log(state.active ? state.wake : '麦克风已关闭')
+}, controller.signal)
+```
+
+</details>
+
+[通话事件与控制方法](src/device/live-call.ts) · [前端服务](src/service.ts) · [语音设置](src/audio/settings.ts)
+
+<a id="mcp"></a>
+
+## 注册 MCP 工具
+
+官方通话建立后，宿主向小智提供已注册的工具。本机回环模拟连接保持 MCP 关闭。下面用一个单位换算工具演示完整的注册和注销过程。
+
+把代码放在**第三方 DSH 插件的宿主端入口**。开发时将本仓库作为本地类型依赖，例如在你的插件目录执行 `npm install -D ../dsh-xiaozhi-client` 或 `pnpm add -D ../dsh-xiaozhi-client`。示例假设两个项目位于同一父目录。运行时在同一 DSH 配置中启用两个插件，由 DSH 注入服务。
+
+```ts
+import type { XiaozhiMcp } from '@geek-old-bai/dsh-xiaozhi-client/mcp'
+
+export const name = 'example-unit-tools'
+export const inject = ['xiaozhiClient']
+
+export function apply(ctx: {
+  xiaozhiClient: { mcp: XiaozhiMcp }
+  effect(init: () => () => void, description?: string): void
+}) {
+  ctx.effect(() => ctx.xiaozhiClient.mcp.registerTool(
+    {
+      name: 'example.cm_to_mm',
+      description: '把厘米换算成毫米',
+      inputSchema: {
+        type: 'object',
+        properties: { cm: { type: 'number', description: '厘米数' } },
+        required: ['cm'],
+        additionalProperties: false,
+      },
+    },
+    ({ cm }, { signal }) => {
+      signal.throwIfAborted()
+      if (typeof cm !== 'number' || !Number.isFinite(cm * 10)) throw Error()
+      return `${cm * 10} 毫米`
+    },
+  ), '注册小智单位换算工具')
+}
+```
+
+**验证方法** 启用示例后，下一次 `tools/list` 应列出设备状态和 `example.cm_to_mm`。在官方通话里说“请用单位换算工具把 3 厘米换成毫米”。如果小智发起 `tools/call`，参数为 `{"cm":3}`，工具将返回“30 毫米”。是否选择工具由小智决定。卸载示例后，DSH 会调用 `ctx.effect` 返回的注销函数，旧调用立即失效。若小智缓存了工具列表，重新连接可刷新目录。
+
+### 工具限制与权限
+
+- **注册** 每个宿主最多注册 31 个外部工具。名称以英文字母开头，可含字母、数字、点、下划线和短横线，最长 64 个字符。`self.` 为保留前缀，重复注册会抛错。
+- **参数** 支持一层对象和最多 16 个字段。字段支持 `string`、`number`、`integer`、`boolean` 和 `enum`，用 `required` 标记必填项。未声明的参数会被拒绝。
+- **调用** 外部工具需先被发现。用户说完后、本轮结束前才接受调用，每轮每个工具限一次。单独唤醒和字幕均不会执行工具。处理函数应在 5 秒内返回 1 到 2048 个字符的文本。中断、超时或卸载会触发 `signal`，异步操作应传递该信号并停止后续处理。
+- **权限和数据** 工具名称、描述、参数定义和成功返回的文本会发送给小智。只安装可信插件。项目插件负责权限检查、用户确认与结果脱敏。注销无法撤销已经完成的操作。
+
+[查看 MCP 注册类型](types/mcp.d.ts) · [工具调用测试](tests/mcp.test.ts)
+
+<a id="privacy"></a>
+
+## 数据与隐私
+
+- 首次使用所选离线模型时，调用方可触发下载。安装包不含模型权重。下载源、校验值和模型许可见 [模型说明](models/NOTICE.md)。
+- 官方唤醒默认发送匹配到的唤醒词文字。唤醒后的官方通话会向小智服务发送语音。注册外部工具后，调用结果也会发送给小智。
+- 本机语音处理可以和云端模型组合使用。若选择云端模型，对话文本和必要的上下文会交给相应提供方。
+- 设备身份保存在 `DSH_HOME/dsh-xiaozhi-client/`，未设置 `DSH_HOME` 时位于用户目录的 `.dsh/dsh-xiaozhi-client/`。官方设备与本机模拟设备分开存放。请勿提交设备配置、激活码、令牌或录音。
+
+<a id="faq"></a>
+
+## 常见问题
+
+<details>
+<summary><b>安装后没有按钮、依赖缺失或模型没有响应</b></summary>
+
+| 现象 | 处理方式 |
+| --- | --- |
+| 安装后没有耳机按钮 | 这是基础服务。检查是否另装了兼容的界面插件。 |
+| 安装框提示 npm 404 | 请用完整 Git 地址或本地目录。当前未发布 npm 包。 |
+| `Cannot find package` 或接口返回 404 | 在源码目录执行 `npm ls --omit=dev` 或 `pnpm list --prod`。若缺少依赖，用原来的包管理器重新[构建并自检](#build)。 |
+| 自检通过，DSH 里仍报版本不一致 | 核对当前配置链接的目录和上层插件版本，保存工作并结束通话后重新加载 DSH。 |
+| 首次启用离线模型没有响应 | 检查模型下载进度、网络和缓存。插件不随包分发权重。 |
+
+</details>
+
+<details>
+<summary><b>为什么能查设备状态，却查不到 DSH 任务？</b></summary>
+
+`self.get_device_status` 只返回当前设备连接和音频格式，例如 `{"connected":true,"audio":{"sampleRate":24000,"frameMs":60}}`。它不读取会话内容或任务状态。要查询任务，请由拥有任务权限的项目插件[注册相应工具](#mcp)。基础插件不连接外部 MCP 服务地址。
+
+</details>
+
+<details>
+<summary><b>开发与测试命令</b></summary>
+
+| 操作 | npm | pnpm |
+| --- | --- | --- |
+| 类型检查 | `npm run typecheck` | `pnpm typecheck` |
+| 构建 | `npm run build` | `pnpm build` |
+| 本地接口自检 | `npm run check` | `pnpm check` |
+| 完整测试 | `npm test` | `pnpm test` |
+
+完整测试会先构建并自检，再使用本机模拟数据运行测试。构建脚本会校验语音运行库并生成 `dist`。修改依赖时请同步更新两份锁文件，并分别验证安装和测试。
+
+</details>
+
+## 许可
+
+Copyright (c) 2026 geek-old-bai · [MIT](LICENSE) · [项目仓库](https://github.com/geek-old-bai/dsh-xiaozhi-client)
+
+自有代码允许商用、修改和再分发，请保留版权和许可声明。第三方库和模型分别遵循各自的许可，详见 [第三方声明](THIRD_PARTY_NOTICES.md)。本项目为独立开发的客户端插件。
