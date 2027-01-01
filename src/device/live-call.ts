@@ -13,6 +13,7 @@ import { AudioSetupError } from '../audio/settings.ts'
 
 export type CallPhase = 'connecting' | 'permission' | 'ready' | 'hearing' | 'waiting' | 'speaking'
 export type CallEvents = {
+  reportNotice?(text: string): void
   live(): boolean
   interrupted?(): void
   recovered?(): void
@@ -97,6 +98,25 @@ export class OfficialCall {
   #newPort() {
     const port = new DevicePort((event) => {
       if (this.#port === port) this.#receive(event)
+    })
+    port.configureReports({
+      ready: () =>
+        this.#port === port &&
+        this.#valid() &&
+        this.#phase === 'ready' &&
+        !this.#localReading &&
+        !this.#recovering,
+      playback: () => this.#gate?.playback,
+      state: (phase) => {
+        if (phase === 'ready' && this.#phase !== 'waiting' && this.#phase !== 'speaking') return
+        if (this.#port === port && this.#valid()) this.#state(phase)
+      },
+      message: (text) => {
+        if (this.#port === port && this.#valid()) this.#events.reportNotice?.(text)
+      },
+      running: (active) => {
+        if (this.#port === port && this.#valid()) this.taskRunning(active)
+      },
     })
     return port
   }
@@ -207,8 +227,28 @@ export class OfficialCall {
     if (!this.closed && token === this.#epoch)
       this.close('小智通话中断，请检查网络后再拨。', false, 'transport')
   }
-  async start() {
+  #textOnly = false
+  async sendPcm(pcm: Int16Array) {
+    if (
+      !this.#textOnly ||
+      !this.#valid() ||
+      this.#phase !== 'ready' ||
+      !pcm.length ||
+      pcm.length % 320 ||
+      pcm.length > 16000 * 15 ||
+      document.hidden
+    )
+      return false
+    this.#begin()
+    const token = this.#epoch
+    if (!this.#encoder) return false
+    for (let i = 0; i < pcm.length; i += 320) this.#encoder.write(pcm.subarray(i, i + 320))
+    await this.#finish()
+    return this.#valid(token)
+  }
+  async start(mode: 'voice' | 'text' = 'voice') {
     if (this.#connected || !this.#valid()) return
+    this.#textOnly = mode === 'text'
     this.#connected = true
     this.#surface?.warm()
     this.#state('connecting')
@@ -224,6 +264,7 @@ export class OfficialCall {
           !!res.activationRequired,
         )
       }
+      if (this.#textOnly) return this.#state('ready')
       this.#state('permission')
       const gate = await this.#open(this.#capture.signal, {
         blocked: () => this.#recovering || !this.#valid(),

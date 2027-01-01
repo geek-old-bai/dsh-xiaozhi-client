@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { current, subscribe } from '../locale/current.ts'
 import type { BrowserEvent, NativeResult } from '../native.ts'
 import { voicePost, voiceMessage, VoiceRequestError } from '../voice-client.ts'
 import {
@@ -15,6 +16,8 @@ import {
 } from '../voice-contract.ts'
 import type { WakeResponse } from '../audio/gate.ts'
 import { WakeReply } from './wake-reply.ts'
+import { focus, followFocus, taskReports, running } from '../reports/client.ts'
+import { ReportPlayer, type ReportHooks } from '../reports/player.ts'
 import type { Playback } from '../audio/playback.ts'
 import type { AudioFormat, Status } from './session.ts'
 
@@ -103,6 +106,77 @@ export class DevicePort {
   #started = false
   #wakeFormat?: AudioFormat
   #wake?: WakeReply
+  #reports = false
+  #hooks?: ReportHooks
+  #report?: ReportPlayer
+  #format?: AudioFormat
+  #pending = false
+  #retry?: ReturnType<typeof setTimeout>
+  configureReports(hooks: ReportHooks) {
+    this.#hooks = hooks
+  }
+  get reporting() {
+    return this.#reports
+  }
+  cancelTaskReport() {
+    const active = this.#report
+    active?.finish()
+    return !!active
+  }
+  #schedule() {
+    if (!this.#reports || !this.#pending || this.closed || this.#report || this.#retry) return
+    this.#retry = setTimeout(() => {
+      this.#retry = undefined
+      const hooks = this.#hooks
+      if (!hooks || !this.#format || !this.#reports || !this.#pending || this.closed) return
+      if (this.#active || document.hidden || !hooks.ready()) return this.#schedule()
+      let turn = 0
+      const player: ReportPlayer = (this.#report = new ReportPlayer(hooks, this.#format, {
+        start: async () => {
+          if (this.#report !== player || this.#active) return false
+          turn = this.#active = ++this.#counter
+          return !!(await this.#enqueue('report')).ok
+        },
+        send: async (op, data) =>
+          this.#report === player && this.#active === turn && !!(await this.#enqueue(op, data)).ok,
+        end: (interrupt) => {
+          if (this.#report !== player) return
+          this.#report = undefined
+          this.#pending = false
+          if (this.closed) return
+          if (turn && turn === this.#active) void this.#enqueue(interrupt ? 'abort' : 'reportEnd')
+          else if (!turn && !interrupt) void this.#post({ op: 'skipReport' }).catch(() => {})
+        },
+      }))
+      void player.run()
+    }, 650)
+  }
+  #watchReports() {
+    const signal = this.#controller.signal
+    const stop = taskReports.subscribe((mode) => {
+      if (mode === 'client' || !this.#reports) return
+      this.#reports = false
+      this.#hooks?.running?.(false)
+      this.cancelTaskReport()
+      void this.#post({ op: 'reportsOff' }).catch(() => {})
+    })
+    signal.addEventListener('abort', stop, { once: true })
+    let last = '',
+      chain = Promise.resolve()
+    const sync = () => {
+      if (this.#reports) this.#hooks?.running?.(running())
+      const value = { ...focus(), locale: current() }
+      if (!this.#reports || JSON.stringify(value) === last) return
+      last = JSON.stringify(value)
+      chain = chain
+        .then(async () => {
+          if (!signal.aborted && this.#reports) await this.#post({ op: 'focus', ...value }, 3500)
+        })
+        .catch(() => {})
+    }
+    signal.addEventListener('abort', subscribe(sync), { once: true })
+    followFocus(sync, signal)
+  }
   constructor(emit: (event: BrowserEvent) => void) {
     this.#emit = emit
   }
@@ -122,7 +196,11 @@ export class DevicePort {
     if (this.#started || this.closed) return { ok: false }
     this.#started = true
     try {
-      const reply = await this.#post({ op: 'connect', target }, 28000)
+      const reports = target.kind === 'official' && !!this.#hooks && taskReports.mode() === 'client'
+      const reply = await this.#post(
+        { op: 'connect', target, ...(reports ? { reports: true, locale: current() } : {}) },
+        28000,
+      )
       const status = statusOf(reply.status)
       if (this.closed) return { ok: false }
       if (!reply.ok || status?.phase !== 'ready') {
@@ -137,6 +215,15 @@ export class DevicePort {
         }
       }
       if (target.kind === 'official' && reply.wakeText === true) this.#wakeFormat = status.format
+      if (reports && reply.reports === true) {
+        this.#reports = true
+        this.#format = status.format
+        this.#watchReports()
+        if (taskReports.mode() !== 'client') {
+          this.#reports = false
+          await this.#post({ op: 'reportsOff' })
+        }
+      }
       this.#emit(status)
       void this.#receive()
       return { ok: true, status }
@@ -182,12 +269,21 @@ export class DevicePort {
           )
         if (!Array.isArray(result.events) || result.events.length > 40)
           throw new VoiceRequestError(DEVICE_PATH, 'response')
+        if (this.#reports) {
+          this.#pending = result.pendingReport === true
+          this.#schedule()
+        }
         for (const frame of result.events) {
           if (this.closed) return
           if (!isRecord(frame) || !Number.isSafeInteger(frame.turn))
             throw new VoiceRequestError(DEVICE_PATH, 'response')
           if (frame.turn !== 0 && frame.turn !== this.#active) continue
           const event = eventOf(frame.event)
+          if (frame.turn && this.#report) {
+            if (event)
+              this.#report.receive(event, result.reportTurn === frame.turn && result.reportRead === true)
+            continue
+          }
           // Wake responses cannot feed STT, the chat transcript, or an MCP action.
           if (frame.turn && this.#wake) {
             if (event) this.#wake.receive(event)
@@ -268,6 +364,7 @@ export class DevicePort {
     this.#wake = undefined
   }
   cancelWake() {
+    if (this.cancelTaskReport()) return true
     if (!this.#wake) return false
     void this.send('abort')
     return true
@@ -275,6 +372,7 @@ export class DevicePort {
   /** Serialize control and Opus. Interrupting invalidates stale queued frames immediately. */
   send(op: VoiceOperation, data?: string): Promise<NativeResult> {
     if (this.closed) return Promise.resolve({ ok: false })
+    if (op === 'listen' || op === 'abort') this.cancelTaskReport()
     if (op === 'listen') {
       if (this.#active) void this.send('abort')
       this.#active = ++this.#counter
@@ -283,12 +381,13 @@ export class DevicePort {
     else if (this.#wake) return Promise.resolve({ ok: false })
     return this.#enqueue(op, data)
   }
-  #enqueue(op: VoiceOperation | 'detect', data?: string): Promise<NativeResult> {
+  #enqueue(op: VoiceOperation | 'detect' | 'report' | 'reportEnd', data?: string): Promise<NativeResult> {
     const turn = this.#active
     if (!turn) return Promise.resolve({ ok: op === 'abort' })
-    if (op === 'abort') this.#active = 0
+    if (op === 'abort' || op === 'reportEnd') this.#active = 0
     const perform = async (): Promise<NativeResult> => {
-      if (this.closed || (op !== 'abort' && turn !== this.#active)) return { ok: false }
+      if (this.closed || (op !== 'abort' && op !== 'reportEnd' && turn !== this.#active))
+        return { ok: false }
       try {
         const extra =
           op === 'opus'
@@ -315,6 +414,8 @@ export class DevicePort {
   async disconnect() {
     if (this.closed) return
     this.#controller.abort()
+    clearTimeout(this.#retry)
+    this.cancelTaskReport()
     this.#clearWake()
     this.#active = 0
     if (this.#started)

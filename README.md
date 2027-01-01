@@ -16,11 +16,17 @@
   <a href="#install">安装插件</a>　·　<a href="#voice">接入语音</a>　·　<a href="#mcp">注册 MCP 工具</a>　·　<a href="#privacy">数据与隐私</a>　·　<a href="#faq">常见问题</a>
 </p>
 
-![接入示意图。界面插件提供通话入口，项目插件注册 MCP 工具，小智客户端负责连接官方服务、处理语音和转发工具调用。](docs/assets/client-overview.svg)
+![扩展示例。其他插件可以提供通话入口、注册 MCP 工具，由客户端连接官方服务并处理语音。](docs/assets/client-overview.svg)
 
-> **安装后在哪里通话？** 这是供其他 DSH 插件调用的基础服务。需要配套的界面插件提供激活和通话入口。单独安装后，可以在 DSH 插件列表查看启用状态，不会新增耳机按钮、打开麦克风或连接小智。
+> **安装后在哪里通话？** 打开 DSH 侧栏的 **小智客户端 → 小智官方**，可以直接打字或点「语音对话」。首次使用请在「小智设备」中激活。安装 Skydive 后，同一界面增加「DSH 助手」。安装插件不会自动接通小智或开启麦克风。
 
 ## 功能一览
+
+### 从侧栏开始对话
+
+1. 打开「小智设备 → 设备激活」，获取六位激活码，在小智官方控制台完成绑定后检查绑定状态。已绑定设备可跳过这一步。
+2. 回到「小智官方」。打字时客户端在本机将文字合成为语音，再发送给小智官方，不需要麦克风。语音通话时可点「打断」停播，点「断开」结束通话。
+3. 在「语音设置」选择唤醒词、说话检测、回声消除等选项。打开设置会停止当前收音，保存后下次开麦生效。
 
 ### 在自己的界面里和小智通话
 
@@ -31,7 +37,7 @@
 > **你**　请用换算工具把 3 厘米换成毫米。<br>
 > **示例插件**　收到 `{"cm":3}`，返回“30 毫米”。
 
-这是下方 [TypeScript 示例](#mcp) 的一次模拟调用。独立版默认只有 `self.get_device_status`，用于查询小智设备的连接状态和音频格式。项目插件可以注册自己的工具，卸载时注销。DSH 任务控制、进度播报和画板等功能由对应项目提供。
+`self.get_device_status` 查询设备连接和音频格式。独立扩展 `dsh_task_report` 查询当前 DSH 对话状态，在官方通话中默认启用。修改、取消等写操作由项目插件提供。
 
 ### 在本机检测语音，按需选择模型
 
@@ -40,6 +46,8 @@
 语音模型按需下载。官方通话需要联网，唤醒词检测在本机完成，通话语音会发送给小智。[模型来源与下载说明](models/NOTICE.md) · [数据发送范围](#privacy)
 
 <a id="install"></a>
+
+> **从源码安装**　Git 不跟踪 `dist/`。在[插件根目录安装依赖](#build)时，`prepare` 会自动构建并生成 `dist/`，随后运行自检，再将[本地目录添加到 DSH](#local)。
 
 ## 安装插件
 
@@ -70,7 +78,6 @@
 
 ```powershell
 npm ci
-npm run build
 npm run check
 (Get-Location).Path
 ```
@@ -80,7 +87,6 @@ npm run check
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm build
 pnpm check
 (Get-Location).Path
 ```
@@ -119,6 +125,10 @@ dsh web --dump-config | Select-String -SimpleMatch '@geek-old-bai/dsh-xiaozhi-cl
 
 <a id="git-url"></a>
 
+> **直接粘贴 Git 地址仅适用于支持 Git 依赖构建的环境。** 若安装器跳过 `prepare` 或缺少 `dist/index.js`，请[克隆仓库](#clone)，在源码目录安装依赖。若本机也禁用了安装脚本，请在自检前手动运行 `npm run build` 或 `pnpm build`。
+>
+> `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED` / `EALLOWSCRIPTS` — 若出现下列错误，请按上面的源码安装方式处理。
+
 在 macOS 遇到 `ERR_PNPM_UNEXPECTED_STORE`（`v10` → `v11`）时，先[修复桌面插件目录](#repair-store)，再重试 Git 安装。
 
 <details>
@@ -131,7 +141,7 @@ dsh web --dump-config | Select-String -SimpleMatch '@geek-old-bai/dsh-xiaozhi-cl
    https://github.com/geek-old-bai/dsh-xiaozhi-client.git
    ```
 
-3. 检查来源为 `geek-old-bai/dsh-xiaozhi-client`，确认安装。仓库随附编译好的 `dist`，无需手动编译。
+3. 检查来源为 `geek-old-bai/dsh-xiaozhi-client`，确认安装。
 4. 回到插件列表，确认 `@geek-old-bai/dsh-xiaozhi-client` 已启用。
 
 如果当前 DSH 要求显式 Git 格式，可改用 `git+https://github.com/geek-old-bai/dsh-xiaozhi-client.git`。遇到 `Repository not found` 时请检查仓库是否已公开及账号权限。
@@ -163,6 +173,36 @@ Set-Location .\dsh-xiaozhi-client
 <a id="voice"></a>
 
 ## 接入语音
+
+### 复用或改造默认侧栏
+
+前端插件声明 `inject: ['xiaozhiClient']`。在插件的 `apply(ctx)` 里注册界面，卸载时由 DSH 调用清理函数，恢复之前的界面。
+
+```ts
+import type { XiaozhiUI } from '@geek-old-bai/dsh-xiaozhi-client/ui'
+
+const ui: XiaozhiUI = ctx.xiaozhiClient.ui
+ctx.effect(() => ui.register({
+  title: '小智对话',
+  accent: '#2468c9',
+  labels: { start: '和小智说话' },
+  slots: {
+    footer(element, panel) {
+      return panel.subscribe(state => {
+        element.textContent = state.phase === 'idle'
+          ? '打字会转为语音发给小智官方，语音通话需要麦克风。'
+          : '已进入小智官方对话，点断开结束。'
+      })
+    },
+  },
+}))
+```
+
+`hidden` 可隐藏设备、设置、输入框和消息记录，对应 `binding`、`settings`、`text`、`transcript`。可用 `slots.header`、`slots.controls`、`slots.footer` 替换局部内容。完全重绘时使用 `render(root, panel, mountDefault)`，可在自己的容器中调用 `mountDefault(host)` 复用原对话。另嵌一份界面使用 `ui.mount(host, options)`，销毁时调用返回的函数。
+
+同一侧栏以最后注册的界面为准。更换默认通话控件时会等待通话结束。自定义界面需保留挂断入口，使用 `panel.signal` 清理监听，不要记录激活码。详见 [TypeScript 接口](types/ui.d.ts)。
+
+### 直接调用语音服务
 
 **在界面插件的前端入口**声明 `inject: ['xiaozhiClient']`，通过 `ctx.xiaozhiClient` 获取服务。把激活、拨号和挂断分别绑定到用户操作上。
 
@@ -278,6 +318,28 @@ export function apply(ctx: {
 
 <a id="privacy"></a>
 
+## 界面和播报语言
+
+在 DSH「设置 → 通用 → 语言」切换语言。侧栏、主要控件和任务回执跟随 DSH，切换时保留当前通话、草稿和聊天原文。支持中文、英文、日文、西班牙文、法文、德文、俄文、葡萄牙文。若宿主提供韩语，也能切换到韩语。部分高级选项回退到英文，未收录的诊断信息保留原文。
+
+排队的回执在读取时使用当前语言标明会话来源和完成状态。摘要保留 DSH 原文，播报时请求小智用当前语言转述。插件不额外调用翻译服务。实际发音取决于官方智能体和音色。界面语言不会切换唤醒模型或安装系统语音，文字转语音请求仍使用本机中文或英文声音。
+
+自定义界面可通过 `xiaozhiClient.ui.locale.current()` 获取语言，通过 `subscribe(fn)` 订阅变更。返回的函数用于取消订阅。调用 `text(中文原文, 词典)` 可复用翻译。扩展词典以中文原文为键，译文数组依次为 `en, ja, es, fr, de, ru, pt, ko`。自定义插槽、聊天记录和草稿由调用方管理。
+
+## 任务回执 MCP
+
+官方通话接通后，`dsh_task_report` 默认监听同一 DSH 宿主的所有会话，包括键盘发起的任务和后台会话。每个 `turn/end` 单独排队，等用户说完、小智空闲再请求播报。主动询问时只查询当前窗口选中的对话。工具不接受会话 ID，不能创建、修改或停止任务。
+
+小智官方通过固定的合成语音请求发起 MCP 调用，再读取回执。官方可能保留记录。成功完成时仅提取助手最终可见文字的短摘要，不包含工具参数、推理、附件和原始日志。命中敏感信息过滤时只报状态。自动过滤无法保证识别全部隐私，在处理敏感项目之前请关闭此功能。
+
+在 **小智设备 → 官方 OTA** 关闭回执，重新开启在下次通话生效。断开时清空未播报的队列，不补发通话前的历史。官方没有调用工具、合成失败或中断时，可能没有语音播报。
+
+扩展插件可在前端注册时选择策略。使用 `client` 复用客户端，`off` 禁用，`custom` 由扩展负责订阅和注册自己的工具。卸载后恢复原策略。通话前配置，再次开启需重新拨号。
+
+```ts
+ctx.effect(() => ctx.xiaozhiClient.taskReports.use('custom'))
+```
+
 ## 数据与隐私
 
 - 首次使用所选离线模型时，调用方可触发下载。安装包不含模型权重。下载源、校验值和模型许可见 [模型说明](models/NOTICE.md)。
@@ -308,7 +370,7 @@ bash scripts/repair-desktop-store.command
 
 | 现象 | 处理方式 |
 | --- | --- |
-| 安装后没有耳机按钮 | 这是基础服务。检查是否另装了兼容的界面插件。 |
+| 安装后没有耳机按钮 | 侧栏「小智客户端」自带对话。输入框旁的「小智通话」由 Skydive 提供。 |
 | 安装框提示 npm 404 | 请用完整 Git 地址或本地目录。当前未发布 npm 包。 |
 | `Cannot find package` 或接口返回 404 | 在源码目录执行 `npm ls --omit=dev` 或 `pnpm list --prod`。若缺少依赖，用原来的包管理器重新[构建并自检](#build)。 |
 | 自检通过，DSH 里仍报版本不一致 | 核对当前配置链接的目录和上层插件版本，保存工作并结束通话后重新加载 DSH。 |
@@ -319,7 +381,7 @@ bash scripts/repair-desktop-store.command
 <details>
 <summary><b>为什么能查设备状态，却查不到 DSH 任务？</b></summary>
 
-`self.get_device_status` 只返回当前设备连接和音频格式，例如 `{"connected":true,"audio":{"sampleRate":24000,"frameMs":60}}`。它不读取会话内容或任务状态。要查询任务，请由拥有任务权限的项目插件[注册相应工具](#mcp)。基础插件不连接外部 MCP 服务地址。
+`self.get_device_status` 只读设备信息。问“现在任务做成什么样了”时，小智可调用 `dsh_task_report` 获取当前对话的状态和本次通话期间收到的最近结果。
 
 </details>
 

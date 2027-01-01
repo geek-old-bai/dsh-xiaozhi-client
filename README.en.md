@@ -18,7 +18,7 @@
 
 ![A UI plugin handles calls. A project plugin registers MCP tools. The client connects to Xiaozhi, processes audio and routes tool calls.](docs/assets/client-overview.en.svg)
 
-> **Where is the call button?** This plugin provides a service for other DSH plugins. A compatible UI plugin supplies activation and call controls. Installing the service alone adds an entry to the plugin list. It leaves the microphone off and makes no connection to Xiaozhi.
+> **Where is the call button?** Open **小智客户端** in the DSH sidebar. Select **小智官方** to type or start a voice call. **小智设备** handles activation and OTA checks. Skydive adds **DSH 助手** in the same panel. Installing the client never starts a call or opens the microphone.
 
 ## What you can build
 
@@ -31,7 +31,7 @@ Wire up activation, calling, wake and hang-up controls. After enabling voice, sa
 > **You**　Use the conversion tool to convert 3 centimeters to millimeters.<br>
 > **Example plugin**　Receives `{"cm":3}` and returns “30 mm”.
 
-This simulated call uses the [TypeScript example](#mcp) below. Only `self.get_device_status` is built in. It reports connectivity and audio format. Project plugins register and remove their own tools. DSH task control, progress announcements and drawing belong to those plugins.
+`self.get_device_status` reports device connectivity and audio format. `dsh_task_report` reads the current DSH conversation status. Project plugins provide task controls.
 
 ### Detect speech locally and choose your models
 
@@ -40,6 +40,8 @@ The defaults are **Sherpa-ONNX** for the Chinese wake phrase, **Silero VAD** for
 Speech models download on demand. Wake detection runs locally. Official calls require a network connection and send audio to Xiaozhi. [Model sources and downloads](models/NOTICE.md) · [Data sharing](#privacy)
 
 <a id="install"></a>
+
+> **Install from source** — Git excludes `dist/`. [Install dependencies](#build) in the plugin root to generate it automatically via `prepare`. Run the check, then [add the local directory to DSH](#local).
 
 ## Installation
 
@@ -70,7 +72,6 @@ Use Node.js 24 or later. Open PowerShell in the plugin root. Choose npm or pnpm.
 
 ```powershell
 npm ci
-npm run build
 npm run check
 (Get-Location).Path
 ```
@@ -80,7 +81,6 @@ npm run check
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm build
 pnpm check
 (Get-Location).Path
 ```
@@ -119,6 +119,10 @@ Once the plugin appears in both the list and the configuration, run `dsh web`. S
 
 <a id="git-url"></a>
 
+> **Direct Git installation requires a package manager that builds Git dependencies.** If it skips `prepare` or `dist/index.js` is missing, [clone the repository](#clone) and install dependencies locally. If lifecycle scripts are disabled, run `npm run build` or `pnpm build` before checking.
+>
+> `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED` / `EALLOWSCRIPTS` — Use the source installation steps above for these errors.
+
 If Git installation on macOS reports `ERR_PNPM_UNEXPECTED_STORE` (`v10` → `v11`), quit DSH with ⌘Q. From the source root, run `bash scripts/repair-desktop-store.command` and retry. The tool backs up desktop dependencies and uses the bundled pnpm with the existing lockfile.
 
 <details>
@@ -131,7 +135,7 @@ If Git installation on macOS reports `ERR_PNPM_UNEXPECTED_STORE` (`v10` → `v11
    https://github.com/geek-old-bai/dsh-xiaozhi-client.git
    ```
 
-3. Verify the source is `geek-old-bai/dsh-xiaozhi-client` and confirm. The repository includes a prebuilt `dist` folder.
+3. Verify the source is `geek-old-bai/dsh-xiaozhi-client` and confirm.
 4. Check that `@geek-old-bai/dsh-xiaozhi-client` is enabled in the plugin list.
 
 If DSH needs an explicit Git scheme, use `git+https://github.com/geek-old-bai/dsh-xiaozhi-client.git`. For `Repository not found`, check repository visibility and your access.
@@ -278,6 +282,12 @@ export function apply(ctx: {
 
 <a id="privacy"></a>
 
+## Language
+
+Choose a language in DSH settings. The main controls and task status messages follow Chinese, English, Japanese, Spanish, French, German, Russian, Portuguese and Korean when provided by the host. Some advanced options fall back to English. Untranslated diagnostics retain their original wording.
+
+Queued reports use the active language when read. The filtered excerpt stays in its original language. The speech request asks Xiaozhi to relay it in the selected language. Voice support depends on your agent. No separate translation service is called. Changing the interface language does not replace the wake model or install system voices.
+
 ## Data and privacy
 
 - Model weights are downloaded as needed and excluded from the package. See [sources, checksums and licenses](models/NOTICE.md).
@@ -294,7 +304,7 @@ export function apply(ctx: {
 
 | Symptom | What to check |
 | --- | --- |
-| No headset button | Install a compatible UI plugin. |
+| No headset button | The sidebar contains the built-in chat. The composer shortcut requires Skydive. |
 | npm 404 | Use a full Git URL or local folder. There is no npm release yet. |
 | `Cannot find package` or endpoint 404 | Run `npm ls --omit=dev` or `pnpm list --prod` in the source folder. For missing dependencies, [rebuild and check](#build) with the original package manager. |
 | Check passes but DSH reports a version mismatch | Check the linked path and UI plugin version. Save work, end the call and reload DSH. |
@@ -305,7 +315,7 @@ export function apply(ctx: {
 <details>
 <summary><b>Why can I check device status but not DSH tasks?</b></summary>
 
-`self.get_device_status` reports connectivity and audio format, for example `{"connected":true,"audio":{"sampleRate":24000,"frameMs":60}}`. It reads no conversation or task state. A plugin with task permissions must [register a tool](#mcp) for that. The client does not connect to external MCP server URLs.
+During an official call, each completed turn across all conversations, including background tasks, queues a filtered short summary by default. A fixed synthesized request asks Xiaozhi to read it. Disable this in 小智设备 → 官方 OTA. The official service may keep a record.
 
 </details>
 

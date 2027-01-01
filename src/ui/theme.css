@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: MIT | geek-old-bai | https://github.com/geek-old-bai/dsh-xiaozhi-client */
+/* A ShadowRoot inherits the host's live DSH variables, including user themes. */
+:host {
+  --base: var(--dsw-alias-bg-base, Canvas);
+  --paper: var(--dsw-alias-bg-layer-1, Canvas);
+  --raised: var(--dsw-alias-bg-layer-2, Canvas);
+  --fg: var(--dsw-alias-label-primary, CanvasText);
+  --sub: var(--dsw-alias-label-secondary, GrayText);
+  --line: var(--dsw-alias-border-l3, color-mix(in srgb, CanvasText 16%, transparent));
+  --primary: var(--dsw-alias-button-primary-fill, Highlight);
+  --primary-hover: var(--dsw-alias-button-primary-hover, Highlight);
+  --on-primary: var(--dsw-alias-label-primary-foreground, HighlightText);
+  --accent: var(--dsw-alias-link, LinkText);
+  --soft: var(--dsw-alias-card-fill, color-mix(in srgb, var(--fg) 4%, var(--base)));
+  --hover: var(--dsw-alias-interactive-bg-hover-solid, color-mix(in srgb, var(--fg) 7%, var(--base)));
+  --selected: var(--dsw-alias-interactive-bg-active, color-mix(in srgb, var(--accent) 12%, var(--paper)));
+  --danger: var(--dsw-alias-state-error-primary, light-dark(#b73527, #ffa493));
+  --notice: var(--dsw-alias-state-warning-primary, light-dark(#844815, #ffca8a));
+  --alert: light-dark(#b0432f, #a54336);
+  --danger-bg: color-mix(in srgb, var(--danger) 9%, var(--paper));
+  --notice-bg: color-mix(in srgb, var(--notice) 10%, var(--paper));
+  --backdrop: rgb(0 0 0 / 0.32);
+  --shadow: color-mix(in srgb, var(--fg) 10%, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  container-type: size;
+  isolation: isolate;
+}

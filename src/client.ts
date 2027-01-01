@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { followLocale } from './locale/current.ts'
 import manifest from '../package.json' with { type: 'json' }
 import { createXiaozhiService } from './service.ts'
+import { createUI } from './ui/index.ts'
+import { trackFocus } from './reports/client.ts'
+import { registerSidebar } from './ui/sidebar.ts'
 
 declare const __AUDIO_CHUNK__: string
 
-// No React, slots, automatic connection, microphone request or device on load.
+// Keep the service usable in headless scopes. Mounting a panel never starts a call.
 window.__ModuleLoader__.load({
   id: manifest.name,
   factory(require) {
@@ -16,9 +20,19 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const lifetime = new AbortController()
         ctx.effect(() => () => lifetime.abort(), 'Xiaozhi: release voice front-end')
-        ctx.provide(
-          'xiaozhiClient',
-          createXiaozhiService(lifetime.signal, async () => require?.async?.('./' + __AUDIO_CHUNK__)),
+        const core = createXiaozhiService(lifetime.signal, async () =>
+          require?.async?.('./' + __AUDIO_CHUNK__),
+        )
+        const { ui, sidebar } = createUI(core, lifetime.signal)
+        ctx.provide('xiaozhiClient', { ...core, ui })
+        ctx.inject?.(['locale'], (scope) => {
+          if (scope.locale) scope.effect(() => followLocale(scope.locale), 'Xiaozhi: follow DSH language')
+        })
+        ctx.inject?.(['sessions'], (scope) =>
+          scope.effect(() => trackFocus(scope.sessions), 'Xiaozhi: selected session'),
+        )
+        ctx.inject?.(['slots', 'layout'], (scope) =>
+          registerSidebar(scope, require('react'), ui.panelId, sidebar),
         )
       },
     }

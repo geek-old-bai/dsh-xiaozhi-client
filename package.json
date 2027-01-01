@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "DeepSeek Harness 小智客户端基础服务，提供 OTA、语音通话、离线语音前端和可扩展 MCP 工具",
+  "description": "DeepSeek Harness 小智客户端，提供官方对话侧栏、可定制 UI、OTA、语音通话、离线语音前端和可扩展 MCP 工具",
   "author": "geek-old-bai",
   "license": "MIT",
   "homepage": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
@@ -19,10 +19,12 @@
     ".": "./dist/index.js",
     "./client": "./dist/client.js",
     "./mcp": { "types": "./types/mcp.d.ts" },
+    "./ui": { "types": "./types/ui.d.ts" },
     "./package.json": "./package.json"
   },
   "files": [
     "types/mcp.d.ts",
+    "types/ui.d.ts",
     "dist/index.js",
     "dist/client.js",
     "dist/native-inference.js",
@@ -75,6 +77,7 @@
     "typescript": "6.0.3"
   },
   "scripts": {
+    "prepare": "node scripts/build.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && node scripts/build.ts",
     "test": "node scripts/verify.ts && node --test \"tests/*.test.ts\"",

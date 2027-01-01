@@ -38,4 +38,4 @@ const define = {
     readFileSync(new URL(import.meta.resolve('@echogarden/fvad-wasm/fvad.wasm'))).toString('base64'),
   ),
 }
-await build({ ...browser, define, entryPoints: ['src/client.ts'], outfile: 'dist/client.js' })
+await build({ ...browser, define, loader:{'.css':'text'}, entryPoints: ['src/client.ts'], outfile: 'dist/client.js' })

@@ -18,7 +18,7 @@
 
 ![La interfaz controla las llamadas y el complemento del proyecto registra las herramientas MCP. El cliente conecta con Xiaozhi, procesa el audio y dirige las llamadas a herramientas.](docs/assets/client-overview.es.svg)
 
-> **¿Dónde está el botón de llamada?** Este servicio está pensado para otros complementos de DSH. Necesitas una interfaz compatible para activar el dispositivo y llamar. Al instalar solo el servicio, verás su entrada en la lista de complementos. No se añade ningún botón ni se activa el micrófono ni se establece una conexión con Xiaozhi.
+> **¿Dónde está el botón de llamada?** Abre **小智客户端** en la barra lateral de DSH. En **小智官方** puedes escribir o iniciar una llamada. Usa **小智设备** para la activación y las pruebas OTA. Skydive añade **DSH 助手** al mismo panel. La instalación no inicia llamadas ni activa el micrófono.
 
 ## Funciones
 
@@ -31,7 +31,7 @@ Asigna la activación, el inicio de la llamada, la escucha y el cierre a tus pro
 > **Tú**　Usa el conversor para pasar 3 centímetros a milímetros.<br>
 > **Complemento de ejemplo**　Recibe `{"cm":3}` y devuelve «30 mm».
 
-Esta simulación usa el [ejemplo de TypeScript](#mcp). La única herramienta integrada, `self.get_device_status`, indica la conexión y el formato de audio. Los complementos de cada proyecto registran y retiran sus herramientas. También se encargan de las tareas de DSH, los avisos de progreso y el dibujo.
+`self.get_device_status` indica la conexión y el formato de audio. `dsh_task_report` consulta el estado de la conversación actual de DSH.
 
 ### Detecta la voz en tu equipo y elige los modelos
 
@@ -40,6 +40,8 @@ Por defecto, **Sherpa-ONNX** reconoce la frase de activación en chino, **Silero
 Los modelos se descargan cuando hacen falta. La frase se detecta localmente. Las llamadas oficiales requieren internet y envían audio a Xiaozhi. [Origen y descarga de modelos](models/NOTICE.md) · [Datos compartidos](#privacy)
 
 <a id="install"></a>
+
+> **Instalación desde el código fuente** — Git excluye `dist/`. Al [instalar las dependencias](#build) en la raíz, `prepare` genera la carpeta. Ejecuta la comprobación y [añade la carpeta local a DSH](#local).
 
 ## Instalación
 
@@ -70,7 +72,6 @@ Usa Node.js 24 o posterior. Abre PowerShell en la raíz del complemento y elige 
 
 ```powershell
 npm ci
-npm run build
 npm run check
 (Get-Location).Path
 ```
@@ -80,7 +81,6 @@ npm run check
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm build
 pnpm check
 (Get-Location).Path
 ```
@@ -119,6 +119,10 @@ Cuando aparezca en la lista y en la configuración, ejecuta `dsh web`. Si ya est
 
 <a id="git-url"></a>
 
+> **La instalación directa requiere compilar las dependencias Git.** Si se omite `prepare` o falta `dist/index.js`, [clona el repositorio](#clone) e instala las dependencias. Si los scripts están desactivados, ejecuta `npm run build` o `pnpm build` antes de la comprobación.
+>
+> `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED` / `EALLOWSCRIPTS` — Para estos errores, instala desde el código fuente como se explica arriba.
+
 Si macOS muestra `ERR_PNPM_UNEXPECTED_STORE` (`v10` → `v11`), cierra DSH con ⌘Q. En la raíz del código fuente ejecuta `bash scripts/repair-desktop-store.command` y vuelve a intentar la instalación. La herramienta guarda una copia de las dependencias y usa el pnpm incluido con el archivo de bloqueo existente.
 
 <details>
@@ -131,7 +135,7 @@ Si macOS muestra `ERR_PNPM_UNEXPECTED_STORE` (`v10` → `v11`), cierra DSH con �
    https://github.com/geek-old-bai/dsh-xiaozhi-client.git
    ```
 
-3. Confirma que el origen sea `geek-old-bai/dsh-xiaozhi-client` y acepta la instalación. La carpeta `dist` ya viene compilada.
+3. Confirma que el origen sea `geek-old-bai/dsh-xiaozhi-client` y acepta la instalación.
 4. Verifica que `@geek-old-bai/dsh-xiaozhi-client` esté habilitado en la lista.
 
 Si DSH requiere un protocolo explícito, usa `git+https://github.com/geek-old-bai/dsh-xiaozhi-client.git`. Si aparece `Repository not found`, comprueba la visibilidad del repositorio y tus permisos.
@@ -294,7 +298,7 @@ export function apply(ctx: {
 
 | Síntoma | Solución |
 | --- | --- |
-| No aparece el botón de auriculares | Instala una interfaz compatible. |
+| No aparece el botón de auriculares | El chat está en la barra lateral. El acceso junto al cuadro de texto requiere Skydive. |
 | npm 404 | Usa la URL completa de Git o una carpeta local. Todavía no hay publicación en npm. |
 | `Cannot find package` o API 404 | Ejecuta `npm ls --omit=dev` o `pnpm list --prod` en la carpeta del código. Si faltan dependencias, [vuelve a compilar y comprobar](#build) con el mismo gestor. |
 | La comprobación pasa, pero DSH indica versiones incompatibles | Revisa la ruta vinculada y la versión de la interfaz. Guarda el trabajo, termina la llamada y vuelve a cargar DSH. |
@@ -305,7 +309,7 @@ export function apply(ctx: {
 <details>
 <summary><b>¿Por qué puedo consultar el dispositivo pero no las tareas de DSH?</b></summary>
 
-`self.get_device_status` solo devuelve la conexión y el formato de audio, por ejemplo `{"connected":true,"audio":{"sampleRate":24000,"frameMs":60}}`. No lee conversaciones ni tareas. Un complemento con permisos debe [registrar una herramienta](#mcp) para consultar tareas. El cliente no se conecta a servidores MCP externos por URL.
+Durante la llamada oficial se solicita por voz sintetizada la lectura de un resumen filtrado de cada turno de todas las conversaciones, incluidas las de segundo plano. Se puede desactivar en 小智设备 → 官方 OTA. El servicio puede guardar registros.
 
 </details>
 

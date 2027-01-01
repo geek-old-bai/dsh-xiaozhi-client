@@ -91,6 +91,8 @@ export function parseArguments(tool: McpTool, args: unknown) {
 
 /** One registry per DSH host. Only the registration facade is provided to plugins. */
 export class McpRegistry {
+  /** Only the connection owner may restrict a synthetic readout turn. */
+  readOnlyTool?: string
   #tools = new Map<string, Entry>()
   #closed = false
   constructor(lifetime?: AbortSignal) {

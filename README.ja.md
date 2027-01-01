@@ -18,7 +18,7 @@
 
 ![UI プラグインが通話操作を受け付け、プロジェクト側が MCP ツールを登録します。クライアントは小智への接続、音声処理、ツールの呼び出しを担当します。](docs/assets/client-overview.ja.svg)
 
-> **通話ボタンはどこにありますか？** このプラグインは他の DSH プラグインに機能を提供します。端末の有効化と通話には対応する UI プラグインが必要です。単体で導入するとプラグイン一覧に表示されますが、通話ボタンは追加されず、マイクの起動や小智への接続も行いません。
+> **通話ボタンはどこにありますか？** DSH のサイドバーで **小智客户端** を開き、**小智官方** で文字入力または音声通話を開始できます。端末の有効化と OTA の確認は **小智设备** から行います。Skydive を追加すると同じ画面に **DSH 助手** が表示されます。インストール時にマイクや通話は起動しません。
 
 ## 主な機能
 
@@ -31,7 +31,7 @@
 > **利用者**　換算ツールで 3 センチをミリに直して。<br>
 > **サンプルプラグイン**　`{"cm":3}` を受け取り、「30 mm」を返します。
 
-下の [TypeScript サンプル](#mcp) を使った模擬呼び出しです。標準ツールは接続状態と音声形式を返す `self.get_device_status` のみです。独自のツールは各プラグインが登録し、終了時に解除します。DSH のタスク操作、進捗の読み上げ、お絵描きなどは各プロジェクトが提供します。
+`self.get_device_status` は接続状態と音声形式を、`dsh_task_report` は現在の DSH 会話の状態を返します。
 
 ### 端末で音声を検出し、モデルを選択
 
@@ -40,6 +40,8 @@
 音声モデルは必要に応じてダウンロードします。ウェイクワードは端末で検出します。公式サービスとの通話にはネット接続が必要で、音声は小智に送信されます。[モデルの入手先](models/NOTICE.md) · [送信データ](#privacy)
 
 <a id="install"></a>
+
+> **ソースからインストール**　Git には `dist/` を含めません。ルートで[依存関係をインストール](#build)すると `prepare` が自動で生成します。動作確認後、[ローカルフォルダーを DSH に追加](#local)します。
 
 ## インストール
 
@@ -70,7 +72,6 @@ Node.js 24 以降を用意し、プラグインのルートで PowerShell を開
 
 ```powershell
 npm ci
-npm run build
 npm run check
 (Get-Location).Path
 ```
@@ -80,7 +81,6 @@ npm run check
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm build
 pnpm check
 (Get-Location).Path
 ```
@@ -119,6 +119,10 @@ dsh web --dump-config | Select-String -SimpleMatch '@geek-old-bai/dsh-xiaozhi-cl
 
 <a id="git-url"></a>
 
+> **Git からの直接導入には Git 依存のビルドが必要です。** `prepare` がスキップされた場合や `dist/index.js` がない場合は、[クローン](#clone)して依存関係をインストールします。スクリプトが無効な場合は確認前に `npm run build` または `pnpm build` を実行してください。
+>
+> `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED` / `EALLOWSCRIPTS` — 次のエラーが出た場合は、上記の手順でソースからインストールしてください。
+
 macOS で `ERR_PNPM_UNEXPECTED_STORE`（`v10` → `v11`）が出たら、⌘Q で DSH を終了します。ソースのルートで `bash scripts/repair-desktop-store.command` を実行し、再度インストールしてください。既存の依存関係をバックアップし、同梱の pnpm と既存のロックファイルを使います。
 
 <details>
@@ -131,7 +135,7 @@ macOS で `ERR_PNPM_UNEXPECTED_STORE`（`v10` → `v11`）が出たら、⌘Q �
    https://github.com/geek-old-bai/dsh-xiaozhi-client.git
    ```
 
-3. 入手元が `geek-old-bai/dsh-xiaozhi-client` であることを確認して導入します。ビルド済みの `dist` が含まれています。
+3. 入手元が `geek-old-bai/dsh-xiaozhi-client` であることを確認して導入します。
 4. プラグイン一覧で `@geek-old-bai/dsh-xiaozhi-client` が有効か確認します。
 
 Git の明示が必要なら `git+https://github.com/geek-old-bai/dsh-xiaozhi-client.git` を使います。`Repository not found` の場合は公開状況やアクセス権を確認してください。
@@ -294,7 +298,7 @@ export function apply(ctx: {
 
 | 症状 | 対処 |
 | --- | --- |
-| 通話ボタンがない | 対応する UI プラグインを導入します。 |
+| 通話ボタンがない | サイドバーから通話できます。入力欄の横のボタンには Skydive が必要です。 |
 | npm 404 | npm 未公開のため、完全な Git URL またはローカルフォルダーを使います。 |
 | `Cannot find package` または API が 404 | ソースのルートで `npm ls --omit=dev` または `pnpm list --prod` を実行します。不足があれば同じパッケージマネージャーで[再ビルドと確認](#build)を行います。 |
 | 確認成功後もバージョンが不一致 | リンク先と UI プラグインのバージョンを確認し、作業を保存して通話を終了後、DSH を再読み込みします。 |
@@ -305,7 +309,7 @@ export function apply(ctx: {
 <details>
 <summary><b>端末の状態は確認できるのに DSH のタスクが分からないのはなぜですか？</b></summary>
 
-`self.get_device_status` は接続状態と音声形式のみを返します。例は `{"connected":true,"audio":{"sampleRate":24000,"frameMs":60}}` です。会話やタスクは読み取りません。タスクの権限を持つプラグインで[ツールを登録](#mcp)してください。外部 MCP サーバーの URL には接続しません。
+公式通話中は、バックグラウンドを含む全会話の各ターン終了時に、定型の合成音声でフィルター済みの短い要約の読み上げを依頼します。「小智设备 → 官方 OTA」で無効にできます。公式サービスに記録が残る場合があります。
 
 </details>
 

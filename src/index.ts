@@ -5,6 +5,7 @@
 import { McpRegistry } from './mcp/registry.ts'
 import { XiaozhiClient } from './device/socket.ts'
 import type { XiaozhiMcp } from '../types/mcp.d.ts'
+import type { EventSource } from './reports/host.ts'
 import { createActivationSession, lastOfficial, queryOfficial } from './official.ts'
 import { NativeModels } from './audio/native-models.ts'
 import { companionHandler, type ModelServices } from './companion/host.ts'
@@ -31,6 +32,7 @@ export const name = 'geek-old-bai-xiaozhi-client'
 export const inject = ['connection']
 
 export interface ClientHost {
+  on?(name: 'session/event', fn: Parameters<EventSource>[0], options: { global: true }): () => void
   provide(
     name: 'xiaozhiClient',
     service: { version: string; revision: string; devicePath: string; speechPath: string; mcp: XiaozhiMcp },
@@ -161,6 +163,8 @@ export function apply(ctx: ClientHost) {
     fetch: createDeviceHandler(
       lifetime.signal,
       (identity, send) => new XiaozhiClient(identity, send, registry),
+      undefined,
+      ctx.on ? { registry, subscribe: (fn) => ctx.on!('session/event', fn, { global: true }) } : undefined,
     ),
   })
   ctx.connection.fetch.register({

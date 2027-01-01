@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { language } from '../locale/report.ts'
 import { storage } from '../storage.ts'
 import { XiaozhiClient } from './socket.ts'
 import { DeviceError, loadIdentity, localAddress, type Identity, type Target } from './bootstrap.ts'
@@ -10,6 +11,8 @@ import type { BrowserEvent } from '../native.ts'
 import { officialIdentity } from '../official.ts'
 import { DEVICE_TAG, isRecord, maxDeviceBody, plainAudio, validWakeWord } from '../voice-contract.ts'
 import { voiceHandler } from '../voice-host.ts'
+import { TaskReports, type EventSource } from '../reports/host.ts'
+import type { McpRegistry } from '../mcp/registry.ts'
 
 const localDir = storage('loopback')
 
@@ -52,6 +55,8 @@ export function destination(target: unknown): Destination | undefined {
 }
 
 class VoiceLink {
+  reports?: TaskReports
+  notify = () => this.#wake?.()
   readonly client: Client
   readonly key: string
   activeTurn = 0
@@ -77,6 +82,8 @@ class VoiceLink {
     if (this.closed) return
     this.fault = fault
     this.closed = true
+    this.reports?.close()
+    this.reports = undefined
     clearTimeout(this.#idle)
     this.client.disconnect()
     this.#pending = []
@@ -84,6 +91,7 @@ class VoiceLink {
   }
   push(evt: DeviceEvent) {
     if (this.closed || (this.connecting && evt.type !== 'catalog')) return
+    if (this.reports?.reading && !this.reports.consumed && evt.type === 'audio') return
     if (this.#pending.length >= 320) {
       this.close('overflow')
       return
@@ -112,7 +120,17 @@ class VoiceLink {
         signal.addEventListener('abort', wake, { once: true })
       })
     if (this.closed || signal.aborted) return { ok: false, fault: this.fault }
-    return { ok: true, events: this.#pending.splice(0, 40) }
+    return {
+      ok: true,
+      events: this.#pending.splice(0, 40),
+      ...(this.reports
+        ? {
+            pendingReport: this.reports.pending,
+            reportRead: this.reports.consumed,
+            reportTurn: this.activeTurn,
+          }
+        : {}),
+    }
   }
   apply(op: string, turn: number, payload: unknown) {
     if (this.closed || this.connecting) return false
@@ -124,7 +142,9 @@ class VoiceLink {
       device.detect(payload)
       return true
     }
-    if (op === 'listen' && turn > this.activeTurn) {
+    if ((op === 'listen' || op === 'report') && turn > this.activeTurn) {
+      if (op === 'report' && !this.reports?.begin()) return false
+      if (op === 'listen') this.reports?.end()
       this.client.turn.start()
       this.#pending = this.#pending.filter((p) => !p.turn)
       this.activeTurn = turn
@@ -137,6 +157,7 @@ class VoiceLink {
       if (payload !== undefined && (!this.wakeText || payload !== 'wake_word_detected')) return false
       this.#audioDeadline = 0
       this.client.turn.abort(payload)
+      this.reports?.end()
       this.#pending = this.#pending.filter((p) => !p.turn)
       return true
     }
@@ -164,6 +185,7 @@ export function createDeviceHandler(
   factory: Factory = (identity, send) => new XiaozhiClient(identity, send),
   identityFor = (target: Destination) =>
     target === 'official' ? officialIdentity() : loadIdentity(localDir),
+  extension?: { registry: McpRegistry; subscribe: EventSource },
 ) {
   let link: VoiceLink | undefined
   lifetime.addEventListener(
@@ -190,7 +212,8 @@ export function createDeviceHandler(
         Object.keys(msg).every((k) => k === 'op' || k === 'key' || keys.includes(k))
       if (op === 'connect') {
         const target = destination(msg.target)
-        if (!exact('target')) return
+        if (!exact('target', 'reports', 'locale') || (msg.reports !== undefined && msg.reports !== true))
+          return
         if (!target && isRecord(msg.target) && msg.target.kind === 'local')
           return { ok: false, message: '仅支持本机回环地址，例如 http://127.0.0.1:8003/xiaozhi/ota/' }
         if (!target) return
@@ -198,6 +221,18 @@ export function createDeviceHandler(
         let current: VoiceLink
         try {
           current = link = new VoiceLink(key, identityFor(target), factory)
+          if (target === 'official' && msg.reports && extension) {
+            try {
+              current.reports = new TaskReports(
+                extension.registry,
+                extension.subscribe,
+                current.notify,
+                language(msg.locale),
+              )
+            } catch {
+              /* A conflicting external tool must not prevent a call. */
+            }
+          }
         } catch {
           return { ok: false, message: '无法读取模拟设备配置。' }
         }
@@ -215,6 +250,7 @@ export function createDeviceHandler(
           return {
             ok: true,
             status,
+            ...(current.reports ? { reports: true } : {}),
             ...(current.wakeText ? { wakeText: true } : {}),
           }
         } catch (e) {
@@ -240,7 +276,35 @@ export function createDeviceHandler(
         return link.next(signal)
       }
       if (
-        !['listen', 'finish', 'abort', 'opus', 'detect'].includes(op) ||
+        op === 'focus' &&
+        exact('session', 'running', 'locale') &&
+        link.reports &&
+        typeof msg.session === 'string' &&
+        msg.session.length <= 256 &&
+        typeof msg.running === 'boolean'
+      ) {
+        link.reports.focus(msg.session, msg.running, msg.locale)
+        return { ok: true }
+      }
+      if (op === 'skipReport' && exact() && link.reports?.begin()) {
+        link.reports.end(true)
+        link.notify()
+        return { ok: true }
+      }
+      if (op === 'reportsOff' && exact()) {
+        if (link.reports?.reading) link.apply('abort', link.activeTurn, undefined)
+        link.reports?.close()
+        link.reports = undefined
+        return { ok: true }
+      }
+      if (op === 'reportEnd' && exact('turn') && turn === link.activeTurn && link.reports?.reading) {
+        link.client.turn.abort()
+        link.reports.end(true)
+        link.notify()
+        return { ok: true }
+      }
+      if (
+        !['listen', 'report', 'finish', 'abort', 'opus', 'detect'].includes(op) ||
         typeof turn !== 'number' ||
         !Number.isSafeInteger(turn) ||
         turn < 1 ||

@@ -1,13 +1,5 @@
 node_modules/
-dist/*
-!dist/index.js
-!dist/client.js
-!dist/client.speech060.js
-!dist/native-inference.js
-!dist/windows-speech.ps1
-!dist/windows-call-state.ps1
-!dist/LICENSE-WebRTC.txt
-!dist/licenses/
+/dist/
 .local/
 .env*
 *.log

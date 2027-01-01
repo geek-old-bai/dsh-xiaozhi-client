@@ -156,6 +156,7 @@ export class DeviceMcp {
     if (method !== 'tools/call') return this.#error(id, -32601, 'Method not found')
     const { name, arguments: args = {} } = params
     if (typeof name !== 'string' || this.#pending.has(id)) return invalid()
+    if (this.#registry.readOnlyTool && this.#registry.readOnlyTool !== name) return invalid()
     if (name === deviceStatus.name) {
       if (!parseArguments(deviceStatus, args)) return invalid()
       const { sampleRate, frameMs } = this.#format

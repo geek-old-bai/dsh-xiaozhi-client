@@ -6,11 +6,35 @@ interface Window {
   __ModuleLoader__: {
     load(entry: {
       id: string
-      factory(require: { async?(chunk: string): Promise<unknown> }): {
+      factory(require: {
+        (name: 'react'): Parameters<typeof import('../src/ui/sidebar.ts').registerSidebar>[1]
+        async?(chunk: string): Promise<unknown>
+      }): {
         inject: string[]
         apply(ctx: {
           effect(init: () => () => void, description?: string): void
-          provide(name: 'xiaozhiClient', value: import('../src/service.ts').XiaozhiService): void
+          provide(
+            name: 'xiaozhiClient',
+            value: import('../src/service.ts').XiaozhiService & { ui: import('./ui.d.ts').XiaozhiUI },
+          ): void
+          inject?(
+            keys: ['locale'],
+            setup: (scope: {
+              locale: import('../src/locale/current.ts').LocaleSource
+              effect(init: () => () => void, description: string): void
+            }) => unknown,
+          ): unknown
+          inject?(
+            keys: ['sessions'],
+            setup: (scope: {
+              sessions: import('../src/reports/client.ts').Sessions
+              effect(init: () => () => void, description: string): void
+            }) => unknown,
+          ): unknown
+          inject?(
+            keys: ['slots', 'layout'],
+            setup: (scope: import('../src/ui/sidebar.ts').SidebarHost) => void,
+          ): unknown
         }): void
       }
     }): void

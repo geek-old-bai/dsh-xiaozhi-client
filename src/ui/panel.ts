@@ -1,0 +1,230 @@
+// SPDX-FileCopyrightText: 2026 geek-old-bai
+// SPDX-License-Identifier: MIT
+// https://github.com/geek-old-bai/dsh-xiaozhi-client
+
+import type { PanelContext, PanelOptions, VoicePhase } from '../../types/ui.d.ts'
+import type { XiaozhiService } from '../service.ts'
+import { deviceDialog, attachDevice } from './device.ts'
+import { audioEntry, audioBanner, audioDialog, attachAudioSettings } from './audio/settings.ts'
+import { icon } from './art.ts'
+import { chatBody } from './chat/shell.ts'
+import base from './panel.css'
+import chat from './chat/panel.css'
+import standalone from './standalone.css'
+import theme from './theme.css'
+import { locale } from '../locale/view.ts'
+
+const phases: Record<VoicePhase, string> = {
+  idle: '未连接',
+  preparing: '准备中',
+  connecting: '正在连接',
+  permission: '等待麦克风权限',
+  ready: '正在听',
+  hearing: '正在听你说',
+  waiting: '等待回复',
+  speaking: '小智正在说话',
+}
+
+// Same standalone chat structure, control IDs, icons and theme as the DSH extension.
+const template = `<style>${base}${chat}${theme}${standalone}
+:host{display:block;width:100%;height:100%;min-height:0}
+#chatPanel [hidden],.desk [hidden]{display:none!important}
+#chatPanel .chatTools:empty{display:none}
+</style>
+<section class="desk" data-stage="ready" data-ready="true" data-view="default" data-skin="dsh" data-chat="xiaozhi" aria-label="小智客户端">
+<div class="wrap">
+<header class="head">
+  <div class="chatChannels" role="group" aria-label="对话对象"><button id="chatXiao" aria-pressed="true">${icon('device', 17)}<span>小智官方</span></button></div>
+  <p id="chatStatus" role="status"></p>
+  <div class="tools">
+    <button id="chatClear" title="清空当前列表" aria-label="清空当前列表">${icon('broom', 17)}</button>
+    <button id="connection" title="设备激活与连接自检" aria-label="小智设备" aria-haspopup="dialog">${icon('device', 17)}<i id="dot"></i><span id="network">小智设备</span></button>
+    ${audioEntry}
+    <button id="stop" aria-label="停止语音" title="停止语音 (Esc)">${icon('micOff', 16)}停止</button>
+  </div>
+</header>
+${audioBanner}
+<div class="layout">
+<section id="chatPanel" aria-label="聊天" data-empty="true">
+  ${chatBody()}
+  <div id="chatExamples" aria-label="试试这些问题"></div>
+</section></div></div>
+${deviceDialog}${audioDialog}
+</section>`
+
+export function defaultPanel(
+  root: ShadowRoot,
+  panel: PanelContext,
+  options: PanelOptions,
+  core: XiaozhiService,
+) {
+  root.innerHTML = template
+  const el = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!
+  const button = (name: string) => el<HTMLButtonElement>('#' + name)
+  const desk = el('.desk'),
+    { signal } = panel
+  const privacy = el('#chatPrivacy')
+  const original = privacy.textContent
+  const sync = () => {
+    if (!options.slots?.footer)
+      privacy.textContent =
+        locale.text(original ?? '') +
+        (core.taskReports.mode() === 'client'
+          ? ' ' + locale.text('通话时共享所有 DSH 对话的脱敏回执，可在「小智设备 → 官方 OTA」关闭。')
+          : '')
+  }
+  sync()
+  signal.addEventListener('abort', locale.subscribe(sync), { once: true })
+  signal.addEventListener('abort', core.taskReports.subscribe(sync), { once: true })
+  if (options.accent) desk.style.setProperty('--accent', options.accent)
+  if (options.title) el('#chatXiao span').textContent = options.title
+  const hidden = new Set(options.hidden)
+  button('connection').hidden = hidden.has('binding')
+  button('voiceSettings').hidden = hidden.has('settings')
+  const endLocal = attachDevice(root, core, signal)
+  const stop = () => {
+    endLocal()
+    panel.hangup()
+  }
+  attachAudioSettings(root, core, signal, stop)
+  button('stop').onclick = stop
+  root.addEventListener(
+    'keydown',
+    (event) => {
+      if (event instanceof KeyboardEvent && event.key === 'Escape' && !root.querySelector('dialog[open]'))
+        stop()
+    },
+    { signal },
+  )
+  const controls = {
+    start: button('chatVoice'),
+    hangup: button('chatEnd'),
+    interrupt: button('chatBreak'),
+    wake: button('chatWake'),
+  }
+  for (const key of ['start', 'hangup', 'interrupt', 'wake'] as const) {
+    if (options.labels?.[key])
+      (controls[key].querySelector('span') ?? controls[key]).textContent = options.labels[key]
+    controls[key].onclick = () => void panel[key]()
+  }
+  if (options.labels?.getCode) button('getCode').textContent = options.labels.getCode
+  if (options.labels?.verify) button('verifyBinding').textContent = options.labels.verify
+  const input = el<HTMLTextAreaElement>('#chatInput'),
+    form = el<HTMLFormElement>('#chatForm')
+  const send = button('chatSend'),
+    examples = el('#chatExamples'),
+    scroll = el('#chatScroll'),
+    messages = el('#chatList')
+  button('chatXiao').onclick = () => input.focus()
+  button('chatActivate').onclick = () => button('connection').click()
+  const clear = el('#chatClearNote')
+  button('chatClear').onclick = () => {
+    clear.hidden = false
+  }
+  button('chatKeep').onclick = () => {
+    clear.hidden = true
+  }
+  button('chatConfirmClear').onclick = () => {
+    clear.hidden = true
+    panel.clearHistory()
+  }
+  form.hidden = hidden.has('text')
+  messages.hidden = hidden.has('transcript')
+  function count() {
+    el('#chatCount').textContent = input.value.length + ' / 120'
+    send.disabled = input.disabled || !input.value.trim()
+  }
+  input.oninput = count
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !send.disabled) {
+      e.preventDefault()
+      form.requestSubmit()
+    }
+  }
+  form.onsubmit = (e) => {
+    e.preventDefault()
+    const value = input.value
+    if (!send.disabled)
+      void panel.send(value).then((ok) => {
+        if (ok && !signal.aborted && input.value === value) {
+          input.value = ''
+          count()
+        }
+      })
+  }
+  for (const text of ['陪我练习英语口语', '讲一个关于星星的故事', '给我安排今天的学习']) {
+    const b = document.createElement('button')
+    b.textContent = text
+    b.onclick = () => {
+      input.value = locale.text(text)
+      count()
+      input.focus()
+    }
+    examples.append(b)
+  }
+  let latest: ReturnType<PanelContext['snapshot']> | undefined
+  panel.subscribe((s) => {
+    const idle = s.phase === 'idle',
+      busy = s.binding === 'checking'
+    desk.dataset.cloud = idle ? 'off' : s.phase
+    el('#chatStatus').textContent =
+      s.typed && s.phase === 'ready'
+        ? '文字会话'
+        : s.armed && s.phase === 'ready'
+          ? '待唤醒'
+          : phases[s.phase]
+    el('#chatHint').textContent =
+      s.message || (s.armed && s.phase === 'ready' ? '请说“' + s.word + '”，或点按唤醒。' : '')
+    el('#chatHint').hidden = !el('#chatHint').textContent
+    button('chatActivate').hidden = hidden.has('binding') || !s.message.includes('设备绑定')
+    controls.start.hidden = !idle
+    controls.start.disabled = busy
+    controls.hangup.hidden = idle
+    controls.wake.hidden = s.typed || s.phase !== 'ready' || !s.armed
+    controls.interrupt.hidden = s.phase !== 'waiting' && s.phase !== 'speaking'
+    input.disabled = busy || !(idle || (s.typed && s.phase === 'ready'))
+    count()
+    if (
+      latest?.history === s.history &&
+      latest.userText === s.userText &&
+      latest.assistantText === s.assistantText
+    )
+      return
+    const follow =
+      scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < 32 || latest?.history !== s.history
+    latest = s
+    let index = 0
+    for (const turn of [...s.history, s]) {
+      for (const key of ['userText', 'assistantText'] as const) {
+        if (!turn[key]) continue
+        const row = messages.children[index++] ?? messages.appendChild(document.createElement('div'))
+        if (!row.children.length) row.append(document.createElement('small'), document.createElement('p'))
+        row.className = 'chatItem'
+        row.setAttribute('data-role', key === 'userText' ? 'me' : 'answer')
+        row.children[0].textContent = key === 'userText' ? '我' : '小智'
+        if (row.children[1].textContent !== turn[key]) row.children[1].textContent = turn[key]
+      }
+    }
+    while (messages.childElementCount > index) messages.lastElementChild!.remove()
+    el('#chatPanel').dataset.empty = String(index === 0 || messages.hidden)
+    el('#chatWelcome').hidden = !!index && !messages.hidden
+    examples.hidden = !!index || form.hidden
+    if (follow) scroll.scrollTop = scroll.scrollHeight
+  })
+  const slots = { header: '.chatChannels', controls: '.chatTools', footer: '#chatPrivacy' }
+  for (const name of ['header', 'controls', 'footer'] as const) {
+    const render = options.slots?.[name]
+    if (!render) continue
+    const slot = el(slots[name])
+    slot.dataset.i18nSkip = 'true'
+    slot.replaceChildren()
+    const dispose = render(slot, panel)
+    if (dispose) signal.addEventListener('abort', dispose, { once: true })
+  }
+  if (options.title) el('#chatXiao').dataset.i18nSkip = 'true'
+  for (const key of ['start', 'wake', 'hangup', 'interrupt'] as const)
+    if (options.labels?.[key]) controls[key].dataset.i18nSkip = 'true'
+  if (options.labels?.getCode) button('getCode').dataset.i18nSkip = 'true'
+  if (options.labels?.verify) button('verifyBinding').dataset.i18nSkip = 'true'
+  signal.addEventListener('abort', locale.bind(root), { once: true })
+}

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { taskReports } from './reports/client.ts'
+
 import { retryPrompts } from './audio/voiceprint-feedback.ts'
 import { askCompanion, companionModels } from './companion/client.ts'
 import { desktopWindow, type CallWindow } from './call-window.ts'
@@ -421,6 +423,7 @@ export function createXiaozhiService(lifetime: AbortSignal, loadAudio?: LoadAudi
   }
   return {
     callHistory,
+    taskReports,
     version: clientVersion,
     revision: voiceRevision,
     models: models.controls,

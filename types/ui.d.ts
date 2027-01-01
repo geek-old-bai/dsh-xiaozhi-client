@@ -1,0 +1,83 @@
+// SPDX-FileCopyrightText: 2026 geek-old-bai
+// SPDX-License-Identifier: MIT
+// https://github.com/geek-old-bai/dsh-xiaozhi-client
+
+/** Type-only entry for frontend plugins. DSH injects the live service. */
+export type ReportMode = 'client' | 'custom' | 'off'
+export interface TaskReportsUI {
+  mode(): ReportMode
+  enabled(value: boolean): boolean
+  /** Return the disposer from ctx.effect. Custom registers its own MCP separately. */
+  use(mode: ReportMode): () => void
+  subscribe(listener: (mode: ReportMode) => void): () => void
+}
+export type VoicePhase =
+  | 'idle'
+  | 'preparing'
+  | 'connecting'
+  | 'permission'
+  | 'ready'
+  | 'hearing'
+  | 'waiting'
+  | 'speaking'
+export interface VoiceOptions {
+  vad: 'silero' | 'adaptive' | 'webrtc'
+  echo: 'aec3' | 'prefer' | 'require' | 'off'
+  wake: 'off' | 'sherpa' | 'windows' | 'template'
+}
+export interface PanelState extends VoiceOptions {
+  phase: VoicePhase
+  typed: boolean
+  armed: boolean
+  word: string
+  message: string
+  userText: string
+  assistantText: string
+  /** Previous turns of this mounted panel. Never persisted. */
+  history: readonly Readonly<{ userText: string; assistantText: string }>[]
+  binding: 'unknown' | 'checking' | 'code' | 'pending' | 'bound' | 'failed'
+  /** Ephemeral. Never log, persist or forward. */
+  code: string
+}
+export interface PanelContext {
+  readonly signal: AbortSignal
+  snapshot(): Readonly<PanelState>
+  subscribe(listener: (state: Readonly<PanelState>) => void): () => void
+  start(): Promise<void>
+  send(text: string): Promise<boolean>
+  hangup(): void
+  clearHistory(): void
+  wake(): void
+  interrupt(): void
+  getCode(): Promise<void>
+  verify(): Promise<void>
+  configure(settings: Partial<VoiceOptions>): void
+}
+export type Render<T> = (target: T, panel: PanelContext) => void | (() => void)
+export interface PanelOptions {
+  title?: string
+  hidden?: readonly ('binding' | 'settings' | 'text' | 'transcript')[]
+  accent?: string
+  labels?: Partial<Record<'start' | 'hangup' | 'wake' | 'interrupt' | 'getCode' | 'verify', string>>
+  slots?: Partial<Record<'header' | 'controls' | 'footer', Render<HTMLElement>>>
+  /** Replaces the entire built-in view. The root is dedicated to this mount. */
+  render?: (
+    root: ShadowRoot,
+    panel: PanelContext,
+    mountDefault: (host: HTMLElement, options?: Omit<PanelOptions, 'render'>) => void,
+  ) => void | (() => void)
+}
+export interface ClientLocale {
+  current(): string
+  subscribe(fn: () => void): () => void
+  text(source: string, extra?: Readonly<Record<string, readonly string[]>>): string
+  bind(root: ShadowRoot, extra?: Readonly<Record<string, readonly string[]>>): () => void
+}
+export interface XiaozhiUI {
+  readonly locale: ClientLocale
+  readonly panelId: string
+  /** Most recent registration wins. Dispose to restore the previous renderer. */
+  register(options: PanelOptions): () => void
+  /** Independent view, outside the main sidebar. Use a dedicated empty host. */
+  mount(host: HTMLElement, options?: PanelOptions): () => void
+}

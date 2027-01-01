@@ -18,7 +18,7 @@
 
 ![UI 플러그인은 통화를 제어하고 프로젝트 플러그인은 MCP 도구를 등록합니다. 클라이언트는 샤오즈 연결, 음성 처리, 도구 호출을 담당합니다.](docs/assets/client-overview.ko.svg)
 
-> **통화 버튼은 어디에 있나요?** 이 플러그인은 다른 DSH 플러그인이 사용하는 서비스입니다. 기기 활성화와 통화에는 호환되는 UI 플러그인이 필요합니다. 단독 설치 시 플러그인 목록에 표시되며 통화 버튼이 생기거나 마이크가 켜지거나 샤오즈에 자동으로 연결되지는 않습니다.
+> **통화 버튼은 어디에 있나요?** DSH 사이드바에서 **小智客户端** 을 열고 **小智官方** 에서 메시지를 입력하거나 음성 통화를 시작하세요. **小智设备** 에서 기기 활성화와 OTA 확인을 할 수 있습니다. Skydive를 설치하면 같은 화면에 **DSH 助手** 가 추가됩니다. 설치만으로 통화나 마이크가 켜지지 않습니다.
 
 ## 주요 기능
 
@@ -31,7 +31,7 @@
 > **사용자**　변환 도구로 3센티미터를 밀리미터로 바꿔 줘.<br>
 > **예제 플러그인**　`{"cm":3}`을 받아 “30 mm”를 반환합니다.
 
-아래 [TypeScript 예제](#mcp)의 모의 호출입니다. 기본 도구는 연결 상태와 오디오 형식을 알려 주는 `self.get_device_status` 하나입니다. 각 플러그인이 도구를 등록하고 종료할 때 해제합니다. DSH 작업 관리, 진행 상황 안내, 그림판은 해당 프로젝트에서 제공합니다.
+`self.get_device_status` 는 연결 상태와 오디오 형식을, `dsh_task_report` 는 현재 DSH 대화의 상태를 알려 줍니다.
 
 ### 기기에서 음성을 감지하고 모델 선택하기
 
@@ -40,6 +40,8 @@
 음성 모델은 필요할 때 내려받습니다. 호출어는 기기에서 감지하지만 공식 통화는 인터넷 연결이 필요하며 음성이 샤오즈로 전송됩니다. [모델 출처와 다운로드](models/NOTICE.md) · [전송 데이터](#privacy)
 
 <a id="install"></a>
+
+> **소스에서 설치** — Git에는 `dist/`가 포함되지 않습니다. 루트에서 [의존성을 설치](#build)하면 `prepare`가 자동으로 생성합니다. 검사 후 [로컬 폴더를 DSH에 추가](#local)하세요.
 
 ## 플러그인 설치
 
@@ -70,7 +72,6 @@ Node.js 24 이상을 준비하고 플러그인 루트에서 PowerShell을 엽니
 
 ```powershell
 npm ci
-npm run build
 npm run check
 (Get-Location).Path
 ```
@@ -80,7 +81,6 @@ npm run check
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm build
 pnpm check
 (Get-Location).Path
 ```
@@ -119,6 +119,10 @@ dsh web --dump-config | Select-String -SimpleMatch '@geek-old-bai/dsh-xiaozhi-cl
 
 <a id="git-url"></a>
 
+> **Git 직접 설치는 Git 의존성 빌드를 지원해야 합니다.** `prepare`를 건너뛰거나 `dist/index.js`가 없으면 [저장소를 복제](#clone)하고 의존성을 설치하세요. 설치 스크립트가 비활성화된 경우 검사 전에 `npm run build` 또는 `pnpm build`를 실행하세요.
+>
+> `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED` / `EALLOWSCRIPTS` — 다음 오류가 발생하면 위의 소스 설치 절차를 따르세요.
+
 macOS에서 `ERR_PNPM_UNEXPECTED_STORE` (`v10` → `v11`)가 표시되면 ⌘Q로 DSH를 종료하세요. 소스 루트에서 `bash scripts/repair-desktop-store.command`를 실행한 뒤 설치를 다시 시도하세요. 기존 의존성을 백업하고 내장 pnpm과 기존 잠금 파일을 사용합니다.
 
 <details>
@@ -131,7 +135,7 @@ macOS에서 `ERR_PNPM_UNEXPECTED_STORE` (`v10` → `v11`)가 표시되면 ⌘Q�
    https://github.com/geek-old-bai/dsh-xiaozhi-client.git
    ```
 
-3. 출처가 `geek-old-bai/dsh-xiaozhi-client`인지 확인하고 설치합니다. 빌드된 `dist`가 포함되어 있습니다.
+3. 출처가 `geek-old-bai/dsh-xiaozhi-client`인지 확인하고 설치합니다.
 4. 플러그인 목록에서 `@geek-old-bai/dsh-xiaozhi-client`가 활성 상태인지 확인합니다.
 
 Git 형식을 명시해야 한다면 `git+https://github.com/geek-old-bai/dsh-xiaozhi-client.git`을 사용하세요. `Repository not found`가 나오면 저장소 공개 여부와 권한을 확인하세요.
@@ -294,7 +298,7 @@ export function apply(ctx: {
 
 | 증상 | 해결 방법 |
 | --- | --- |
-| 헤드셋 버튼 없음 | 호환되는 UI 플러그인을 설치하세요. |
+| 헤드셋 버튼 없음 | 사이드바에서 대화할 수 있습니다. 입력창 옆 버튼은 Skydive가 제공합니다. |
 | npm 404 | 아직 npm에 게시되지 않았으므로 전체 Git 주소나 로컬 폴더를 사용하세요. |
 | `Cannot find package` 또는 API 404 | 소스 폴더에서 `npm ls --omit=dev` 또는 `pnpm list --prod`로 확인하고 누락 시 같은 패키지 관리자로 [다시 빌드하고 점검](#build)하세요. |
 | 점검 성공 후에도 버전 불일치 | 연결된 폴더와 UI 플러그인 버전을 확인하고 작업을 저장한 뒤 통화를 종료하고 DSH를 다시 로드하세요. |
@@ -305,7 +309,7 @@ export function apply(ctx: {
 <details>
 <summary><b>기기 상태는 보이는데 DSH 작업은 왜 조회할 수 없나요?</b></summary>
 
-`self.get_device_status`는 `{"connected":true,"audio":{"sampleRate":24000,"frameMs":60}}`처럼 연결 상태와 오디오 형식만 반환합니다. 대화나 작업을 읽지 않습니다. 작업 권한이 있는 플러그인에서 [도구를 등록](#mcp)하세요. 외부 MCP 서버 URL에 연결하지 않습니다.
+공식 통화 중에는 백그라운드를 포함한 모든 대화의 각 턴이 끝날 때 고정 합성 음성으로 필터링된 짧은 요약을 읽어 달라고 요청합니다. 小智设备 → 官方 OTA에서 끌 수 있습니다. 공식 서비스에 기록이 남을 수 있습니다.
 
 </details>
 
