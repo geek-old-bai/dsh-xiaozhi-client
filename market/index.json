@@ -22,6 +22,18 @@
       },
       "versions": [
         {
+          "version": "0.6.3",
+          "publishTimestamp": 1798790976,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/geek-old-bai/dsh-xiaozhi-client",
+            "commit": "1cef79d75de6a97244a597298755f3cd7681a071"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
+          }
+        },
+        {
           "version": "0.6.2",
           "publishTimestamp": 1798790098,
           "source": {
