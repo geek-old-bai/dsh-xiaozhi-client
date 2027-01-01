@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { validCounts } from '../reports/workspaces.ts'
 import { language } from '../locale/report.ts'
 import { storage } from '../storage.ts'
 import { XiaozhiClient } from './socket.ts'
@@ -33,6 +34,7 @@ type Client = {
   readonly turn: {
     start(): void
     detect?(word: string): void
+    reportText?(text: string): void
     message?(text: string, announcement: boolean): void
     abort(reason?: 'wake_word_detected'): void
     finish(): void
@@ -73,6 +75,7 @@ class VoiceLink {
   activeTurn = 0
   wakeText = false
   destination = ''
+  receiptText = false
   textChat = false
   #lastAnnouncement = 0
   closed = false
@@ -148,6 +151,22 @@ class VoiceLink {
       unreadReports: this.#lastUnread,
       ...(this.#lastSerial ? { reportSerial: this.#lastSerial } : {}),
     }
+  }
+  notifyReceipt(serial: number) {
+    if (
+      !this.receiptText ||
+      !this.reports ||
+      serial <= this.#lastAnnouncement ||
+      this.#audioDeadline ||
+      this.closed ||
+      this.connecting
+    )
+      return false
+    const item = this.reports.localReport(serial - 1)
+    if (!item.text || item.serial !== serial || !this.client.turn.reportText) return false
+    this.#lastAnnouncement = serial
+    this.client.turn.reportText(item.text)
+    return true
   }
   apply(op: string, turn: number, payload: unknown) {
     if (this.closed || this.connecting) return false
@@ -308,6 +327,8 @@ export function createDeviceHandler(
             current.close()
             return { ok: false }
           }
+          current.receiptText =
+            target === 'official' && !!current.reports && typeof current.client.turn.reportText === 'function'
           current.textChat =
             target !== 'official' && !!target.selfHosted && typeof current.client.turn.message === 'function'
           current.wakeText =
@@ -317,8 +338,9 @@ export function createDeviceHandler(
           return {
             ok: true,
             status,
+            ...(current.receiptText ? { receiptText: true } : {}),
             ...(current.textChat ? { textChat: true, deviceCall: !!current.reports } : {}),
-            ...(current.reports ? { reports: true } : {}),
+            ...(current.reports ? { reports: true, workspaceCounts: true } : {}),
             ...(current.wakeText ? { wakeText: true } : {}),
           }
         } catch (e) {
@@ -356,13 +378,14 @@ export function createDeviceHandler(
       }
       if (
         op === 'focus' &&
-        exact('session', 'running', 'locale') &&
+        exact('session', 'running', 'locale', 'counts') &&
+        (msg.counts === undefined || validCounts(msg.counts)) &&
         link.reports &&
         typeof msg.session === 'string' &&
         msg.session.length <= 256 &&
         typeof msg.running === 'boolean'
       ) {
-        link.reports.focus(msg.session, msg.running, msg.locale)
+        link.reports.focus(msg.session, msg.running, msg.locale, msg.counts)
         return { ok: true }
       }
       if (
@@ -379,6 +402,22 @@ export function createDeviceHandler(
         link.reports?.close()
         link.reports = undefined
         return { ok: true }
+      }
+      if (op === 'notifyReceipt') {
+        if (
+          !exact('serial') ||
+          !link.receiptText ||
+          !link.reports ||
+          typeof msg.serial !== 'number' ||
+          !Number.isSafeInteger(msg.serial) ||
+          msg.serial < 1
+        )
+          return
+        try {
+          return { ok: link.notifyReceipt(msg.serial) }
+        } catch {
+          return { ok: false }
+        }
       }
       if (op === 'chat' || op === 'announce') {
         if (

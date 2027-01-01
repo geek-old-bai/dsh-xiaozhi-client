@@ -6,6 +6,7 @@ import type { AudioSettings, AppliedAudio, XiaozhiService } from '../../service.
 import type { KokoroStatus } from '../../voice-contract.ts'
 import { attachModelControls, modelControls } from './model-controls.ts'
 import { icon } from '../icons.ts'
+import { attachVoicePreview } from './preview.ts'
 import { wakeHint } from './wake-hint.ts'
 import style from './settings.css'
 
@@ -113,7 +114,8 @@ export const audioDialog = `<style>${style}</style>
    <button type="button" id="apKokoroDownload">下载 Kokoro 模型</button>
    <span id="apKokoroState" role="status">正在检查…</span>
   </div>
-  <p>选择 Kokoro 但模型未安装时，会提示并回退字幕或浏览器本机语音。也可以切回 Windows 系统语音。模型只保存在本机，不上传文本。</p>
+  <div class="ap-training-row"><button type="button" id="apTryVoice">试听</button><span role="status" id="apTryState"></span></div>
+  <p>试听使用当前选择的引擎，无需保存。模型保存在本机。</p>
  </section>
  ${modelControls}</div>
  <details id="apCallEvents" class="ap-wake">
@@ -633,8 +635,10 @@ export function attachAudioSettings(
     core.callHistory?.clear()
     showCalls()
   }
+  const stopPreview = attachVoicePreview(dialog, core, signal)
   const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('#apNav button'))
   function selectPage(selected: HTMLButtonElement) {
+    stopPreview()
     if (test) stop()
     for (const tab of tabs) {
       tab.setAttribute('aria-pressed', String(tab === selected))
@@ -701,6 +705,7 @@ export function attachAudioSettings(
     { signal },
   )
   button('Restore').onclick = () => {
+    stopPreview()
     discard()
     stop('已恢复默认值，点击保存后生效。')
     display(core.defaults)
@@ -724,7 +729,10 @@ export function attachAudioSettings(
       }
     })()
   }
-  button('Preview').onclick = () => void preview()
+  button('Preview').onclick = () => {
+    stopPreview()
+    void preview()
+  }
   button('Learn').onclick = () => void preview(true)
   button('VoiceEnroll').onclick = () => void recordVoice('enroll')
   button('VoiceTest').onclick = () => void recordVoice('test')

@@ -137,6 +137,17 @@ export class OfficialCall {
         return gate.playback
       },
       announce: (serial) => {
+        if (this.#profile.kind === 'official') {
+          const port = this.#port
+          const token = this.#epoch
+          void port.notifyReceipt(serial).then((written) => {
+            if (this.#valid(token) && port === this.#port && port.reporting)
+              this.#events.reportNotice?.(
+                written ? '官方未确认文字回执，可向小智查询。' : '文字回执未送达，可向小智查询。',
+              )
+          })
+          return true
+        }
         if (!this.#port.canAnnounce) return false
         this.#announcement = serial
         this.#state('waiting')
@@ -226,9 +237,8 @@ export class OfficialCall {
   }
   #fallback(token: number) {
     if (!this.#valid(token) || !this.#announcement || this.#player?.audible) return
-    const serial = this.#announcement
     this.#interrupt(false, false)
-    this.#reports.fallback(serial)
+    this.#events.reportNotice?.('小智未确认播报，可查询未读回执。')
   }
   #reset() {
     clearTimeout(this.#audioGuard)
@@ -493,7 +503,7 @@ export class OfficialCall {
       this.#interrupted = false
       this.#reset()
       this.#state('ready')
-      if (silent) this.#reports.fallback(silent)
+      if (silent) this.#events.reportNotice?.('小智未确认播报，可查询未读回执。')
     } catch {
       this.#error(token)
     }

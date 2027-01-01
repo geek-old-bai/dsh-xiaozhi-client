@@ -78,23 +78,40 @@ section,
 #task {
   position: absolute;
   right: 66px;
-  top: 15px;
-  border-radius: 18px;
-  white-space: nowrap;
-  padding: 5px 11px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: min(220px, calc(50vw - 50px));
+  border-radius: 13px;
+  padding: 6px 10px;
   pointer-events: none;
   font-size: 12px;
-  font-weight: 550;
+  overflow-wrap: anywhere;
 }
-#task:before {
+#task b {
+  font-weight: 500;
+}
+#task small {
+  display: block;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary, currentColor);
+}
+#task b:before {
   content: '';
-  background: #18ad86;
+  display: inline-block;
+  background: var(--dsw-alias-state-success-primary, #18ad86);
   width: 7px;
   height: 7px;
+  margin-right: 6px;
   border-radius: 50%;
+}
+#task[data-phase='asleep'] b:before,
+#task[data-phase='joining'] b:before {
+  background: var(--dsw-alias-state-warn-primary, #cc8800);
+}
+#task[data-phase='thinking'] b:before,
+#task[data-phase='speaking'] b:before {
+  background: var(--accent);
 }
 :host([data-left]) #task {
   right: auto;

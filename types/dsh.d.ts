@@ -26,6 +26,13 @@ interface Window {
             }) => unknown,
           ): unknown
           inject?(
+            keys: ['workspaces'],
+            setup: (scope: {
+              workspaces: import('../src/reports/client.ts').Workspaces
+              effect(init: () => () => void, description: string): void
+            }) => unknown,
+          ): unknown
+          inject?(
             keys: ['sessions'],
             setup: (scope: {
               sessions: import('../src/reports/client.ts').Sessions

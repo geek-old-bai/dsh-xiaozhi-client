@@ -11,12 +11,14 @@ import { face } from './robot.ts'
 
 function pose(s: Readonly<PanelState>) {
   if (s.localReading) return ['speaking', '本机正在朗读 DSH 回执']
+  if (s.phase === 'permission') return ['joining', '等待麦克风权限']
+  if (s.phase === 'preparing') return ['joining', '准备中']
   if (s.phase === 'connecting') return ['joining', '正在连接']
   if (s.phase === 'waiting') return ['thinking', '等待回复']
   if (s.phase === 'speaking') return ['speaking', '小智正在说话']
   if (s.phase === 'hearing') return ['hearing', '正在听你说']
   if (s.typed) return ['ready', '文字会话']
-  return s.armed ? ['asleep', '待唤醒'] : ['ready', '正在听']
+  return s.armed ? ['asleep', '待唤醒'] : ['ready', '对话中，可直接说话']
 }
 
 const key = 'dsh-xiaozhi-client.robot-position.v1'
@@ -28,7 +30,7 @@ function mountRobot(panel: PanelContext, open?: () => void) {
   const root = host.attachShadow({ mode: 'open' })
   root.innerHTML = `<style>${styles}</style>
     <button id="face" aria-expanded="false" aria-controls="controls">${face}<span></span></button>
-    <div id="task" hidden></div>
+    <div id="task" role="status" hidden><b></b><small></small></div>
     <section id="controls" hidden><strong role="status"></strong><small hidden></small>
       <div><button id="open"></button><button id="action"></button><button id="end"></button></div>
     </section>`
@@ -38,7 +40,7 @@ function mountRobot(panel: PanelContext, open?: () => void) {
     menu = root.querySelector('section')!
   const task = root.querySelector<HTMLElement>('#task')!
   const status = root.querySelector('strong')!,
-    detail = root.querySelector('small')!
+    detail = menu.querySelector('small')!
   const bot = root.querySelector('svg')!
   const life = new AbortController()
   const { signal } = life
@@ -57,7 +59,11 @@ function mountRobot(panel: PanelContext, open?: () => void) {
     )
     host.style.left = Math.round(x) + 'px'
     host.style.top = Math.round(y) + 'px'
-    host.toggleAttribute('data-left', x < innerWidth / 2)
+    const left = x + 29 < innerWidth / 2
+    host.toggleAttribute('data-left', left)
+    task.style.maxWidth = Math.max(80, Math.min(236, (left ? innerWidth - x - 66 : x - 8) - 34)) + 'px'
+    const top = clamp(29, task.offsetHeight / 2 - y + 6, innerHeight - y - task.offsetHeight / 2 - 6)
+    task.style.top = top + 'px'
     host.toggleAttribute('data-below', y < innerHeight / 2)
     if (!menu.hidden) menu.style.right = clamp(0, x + 68 - innerWidth, x + 48 - menu.offsetWidth) + 'px'
   }
@@ -123,7 +129,11 @@ function mountRobot(panel: PanelContext, open?: () => void) {
     const [mode, label] = pose(state)
     bot.dataset.xzBot = mode
     const text = locale.text
-    const message = text(state.server?.kind === 'selfHosted' ? '自建服务' : '小智官方') + ' · ' + text(label)
+    const phase =
+      (mode === 'asleep' ? text('空闲') + ' · ' : '') +
+      text(label) +
+      (mode === 'asleep' && state.word ? ' · ' + state.word : '')
+    const message = text(state.server?.kind === 'selfHosted' ? '自建服务' : '小智官方') + ' · ' + phase
     const unread = state.unreadReports ?? 0
     const active = [
       state.taskRunning ? text('DSH 任务进行中') : '',
@@ -137,9 +147,12 @@ function mountRobot(panel: PanelContext, open?: () => void) {
       handle.dataset.text = String(state.typed)
       handle.querySelector('span')!.innerHTML = icon(state.typed ? 'keyboard' : 'mic', 13)
     }
-    task.hidden = !active || !menu.hidden
+    task.hidden = !menu.hidden
+    task.dataset.phase = mode
+    task.querySelector('b')!.textContent = phase
+    task.querySelector('small')!.textContent = active.replace(' · DSH ', ' · ')
+    task.querySelector('small')!.hidden = !active
     detail.hidden = !active
-    task.textContent = unread ? text('DSH 未读回执') + ' ' + unread : active
     detail.textContent = active + (unread ? ' · ' + text('可说“请读取下一条未读任务回执”。') : '')
     status.textContent = message
     button('open').textContent = text('小智客户端')
@@ -172,6 +185,7 @@ export function callRobot(panel: PanelContext, open?: () => void) {
       state.server?.kind,
       state.typed,
       state.armed,
+      state.word,
       state.localReading,
       state.taskRunning,
       state.unreadReports,

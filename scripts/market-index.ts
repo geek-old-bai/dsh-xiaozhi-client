@@ -46,6 +46,7 @@ const index = {
         en: 'Voice calls, offline wake words and DSH task queries.',
       },
       homepage: repository,
+      icon: `https://raw.githubusercontent.com/geek-old-bai/dsh-xiaozhi-client/${commit}/icon.svg`,
       repository: { url: repository },
       versions: [row, ...(prior?.plugins[0].versions ?? [])].slice(0, 64),
     },

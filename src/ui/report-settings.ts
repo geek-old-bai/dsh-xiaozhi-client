@@ -10,26 +10,41 @@ export const reportControls = `<div class="reportOptions">
   <style>
     .reportOptions {color:var(--fg);font-size:13px;line-height:1.6;overflow-wrap:anywhere}
     .reportOptions label {display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+    .reportOptions select{font:inherit;padding:6px 8px;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:8px;min-width:0;max-width:62%;margin-left:auto}
     .reportOptions input {order:1;margin:0 0 0 auto;width:16px;height:16px;flex:none;accent-color:var(--accent)}
     .reportOptions p {font-size:13px;color:var(--sub);margin:12px 0;line-height:1.6}
   </style>
   <label><input type="checkbox" id="taskReports">允许小智查询 DSH 任务回执</label>
-  <label><input type="checkbox" id="localReadout">空闲时朗读 DSH 回执（含后台任务）</label>
+  <label><input type="checkbox" id="localReadout">空闲时主动上报（含后台任务）</label>
+  <label>回执方式<select id="reportDelivery"><option value="xiaozhi">小智文字</option><option value="local">本机朗读</option></select></label>
   <p class="fine">通话期间在本机暂存各轮脱敏回执。查询当前任务只返回当前对话，查询未读回执可包含后台任务。官方可能保存查询结果。挂断或关闭此选项会清空回执，重新开启在下次通话生效。</p>
-  <p>官方通话由本机朗读。自建服务会收到脱敏摘要并写入对话历史。</p>
+  <p id="reportPolicy"></p>
 </div>`
 
 export function bindReportControls(root: ShadowRoot, core: XiaozhiService, lifetime: AbortSignal) {
   const el = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!
   const reports = el<HTMLInputElement>('taskReports')
   const local = el<HTMLInputElement>('localReadout')
+  const delivery = el<HTMLSelectElement>('reportDelivery')
+  const policy = el<HTMLElement>('reportPolicy')
   const sync = () => {
     reports.disabled = core.taskReports.mode() === 'custom'
     local.disabled = core.taskReports.mode() !== 'client'
     local.checked = !local.disabled && core.taskReports.localReadout()
     reports.checked = core.taskReports.mode() === 'client'
+    delivery.disabled = !local.checked
+    delivery.value = core.taskReports.delivery()
+    policy.hidden = delivery.disabled
+    policy.textContent =
+      delivery.value === 'local'
+        ? '仅在本机朗读，不主动发送摘要。'
+        : '自动发送脱敏文字，服务可能保存。官方未确认支持，不自动补读。'
   }
   sync()
+  delivery.onchange = () => {
+    core.taskReports.delivery(delivery.value === 'local' ? 'local' : 'xiaozhi')
+    sync()
+  }
   local.onchange = () => {
     core.taskReports.localReadout(local.checked)
     sync()

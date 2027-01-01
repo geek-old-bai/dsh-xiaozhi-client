@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { macLibraryDirectory } from './mac-sherpa.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, lstatSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -35,9 +36,7 @@ function nodeRuntime() {
   const base =
     process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR ||
     (resources && join(resources, 'runtime', 'primary-runtime'))
-  return (
-    base && join(base, 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node')
-  )
+  return base && join(base, 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node')
 }
 
 const entry = fileURLToPath(
@@ -103,6 +102,11 @@ export class NativeModels {
     ]) {
       const value = process.env[key]
       if (value) env[key] = value
+    }
+    // Scope this to the inference child, never the desktop or global shell.
+    if (process.platform === 'darwin') {
+      const dir = macLibraryDirectory(process.arch)
+      if (dir) env.DYLD_LIBRARY_PATH = dir
     }
     const child = spawn(node, [entry], {
       env,

@@ -17,7 +17,7 @@ import {
 } from '../voice-contract.ts'
 import type { WakeResponse } from '../audio/gate.ts'
 import { WakeReply } from './wake-reply.ts'
-import { focus, followFocus, taskReports } from '../reports/client.ts'
+import { focus, followFocus, taskReports, workspaceCounts } from '../reports/client.ts'
 type ReportHooks = {
   unread?(count: number): void
   serial?(serial: number): void
@@ -117,6 +117,7 @@ export class DevicePort {
   #wake?: WakeReply
   #reports = false
   #textChat = false
+  #receiptText = false
   #deviceCall = false
   #hooks?: ReportHooks
   #unread = 0
@@ -160,7 +161,7 @@ export class DevicePort {
   cancelTaskReport() {
     return false
   }
-  #watchReports() {
+  #watchReports(withCounts: boolean) {
     const signal = this.#controller.signal
     const stop = taskReports.subscribe((mode) => {
       if (mode === 'client' || !this.#reports) return
@@ -171,15 +172,22 @@ export class DevicePort {
     signal.addEventListener('abort', stop, { once: true })
     let last = '',
       chain = Promise.resolve()
+    let revision = 0
     const sync = () => {
-      const value = { ...focus(), locale: current() }
+      const value = { ...focus(), locale: current(), ...(withCounts ? { counts: workspaceCounts() } : {}) }
       if (!this.#reports || JSON.stringify(value) === last) return
       last = JSON.stringify(value)
-      chain = chain
-        .then(async () => {
-          if (!signal.aborted && this.#reports) await this.#post({ op: 'focus', ...value }, 3500)
-        })
-        .catch(() => {})
+      const version = ++revision
+      // Coalesce bursts and allow one retry of read-only state. Never replay a receipt or voice frame.
+      chain = chain.then(async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (signal.aborted || !this.#reports || version !== revision) return
+          try {
+            if ((await this.#post({ op: 'focus', ...value }, 3500)).ok) return
+          } catch {}
+        }
+        if (version === revision) last = ''
+      })
     }
     signal.addEventListener('abort', subscribe(sync), { once: true })
     followFocus(sync, signal)
@@ -246,6 +254,7 @@ export class DevicePort {
         }
       }
       this.#textChat = target.kind === 'selfHosted' && reply.textChat === true
+      this.#receiptText = target.kind === 'official' && reply.receiptText === true
       this.#deviceCall = target.kind === 'selfHosted' && reply.deviceCall === true
       if (target.kind !== 'local' && reply.wakeText === true) this.#wakeFormat = status.format
       if (reports && reply.reports !== true && taskReports.mode() === 'client') {
@@ -254,7 +263,7 @@ export class DevicePort {
       if (reports && reply.reports === true) {
         this.#reports = true
         this.#unread = -1
-        this.#watchReports()
+        this.#watchReports(reply.workspaceCounts === true)
         if (taskReports.mode() !== 'client') {
           this.#reports = false
           this.#setUnread(0)
@@ -422,6 +431,27 @@ export class DevicePort {
   }
   get canSendText() {
     return !this.closed && this.#textChat
+  }
+  async notifyReceipt(serial: number) {
+    // Only send the queue serial to the bridge. Never accept arbitrary official chat text here.
+    const result = this.#queue.then(async () => {
+      if (
+        !this.#receiptText ||
+        !this.#reports ||
+        this.closed ||
+        this.#active ||
+        this.#wake ||
+        taskReports.delivery() !== 'xiaozhi'
+      )
+        return false
+      try {
+        return (await this.#post({ op: 'notifyReceipt', serial }, 3500)).ok === true
+      } catch {
+        return false
+      }
+    })
+    this.#queue = result.then(() => {})
+    return result
   }
   get canAnnounce() {
     return this.canSendText && this.#reports && this.#deviceCall

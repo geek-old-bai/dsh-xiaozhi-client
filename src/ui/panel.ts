@@ -69,15 +69,20 @@ export function defaultPanel(
   const original = privacy.textContent
   const sync = () => {
     if (options.slots?.footer) return
-    if (panel.snapshot().server.kind === 'selfHosted') {
-      privacy.textContent = locale.text(
-        '文字和语音发往自建服务。开启回执朗读时，脱敏摘要会发给该服务并写入对话历史。',
-      )
-      return
+    const hosted = panel.snapshot().server.kind === 'selfHosted'
+    let hint = ''
+    if (core.taskReports.mode() === 'client') {
+      hint = !core.taskReports.localReadout()
+        ? '回执仅在小智查询时发送。'
+        : core.taskReports.delivery() === 'local'
+          ? '仅在本机朗读，不主动发送摘要。'
+          : hosted
+            ? '回执摘要将发送至自建服务。'
+            : '自动发送脱敏回执，官方未确认支持。'
     }
     privacy.textContent =
-      locale.text(original ?? '') +
-      (core.taskReports.mode() === 'client' ? ' ' + locale.text('回执仅在小智查询时发送。') : '')
+      locale.text(hosted ? '文字和语音发往自建服务。' : (original ?? '')) +
+      (hint ? ' ' + locale.text(hint) : '')
   }
   sync()
   signal.addEventListener('abort', locale.subscribe(sync), { once: true })

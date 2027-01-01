@@ -1,3 +1,5 @@
+<p align="center"><img src="./icon.svg" width="76" height="76" alt="Xiaozhi"></p>
+
 <p align="center">
   <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.ru.md">Русский</a> · <b>한국어</b> · <a href="README.es.md">Español</a>
 </p>
@@ -311,9 +313,9 @@ export function apply(ctx: {
 <details>
 <summary><b>기기 상태는 보이는데 DSH 작업은 왜 조회할 수 없나요?</b></summary>
 
-입력한 글은 로컬 초안으로만 유지되며 전송하거나 음성으로 합성하지 않습니다. 통화 중 MCP 조회 시에만 작업 요약을 제공합니다. 미확인 결과에는 백그라운드 작업도 포함됩니다. 통화를 종료하거나 샤오즈 기기 → 작업 보고에서 끄면 삭제됩니다. 서비스에 응답이 기록될 수 있습니다.
+공식 모드의 초안은 기기에 남습니다. 통화 중에는 백그라운드 작업을 포함한 요약을 기본적으로 문자로 보냅니다. 공식 서비스 수신은 확인되지 않았습니다. 자체 서버에 기록될 수 있습니다. 작업 보고에서 기기 읽기를 선택하면 자동 전송을 중지합니다.
 
-중국어 또는 영어 화면에서 통화가 조용해지면 백그라운드 작업을 포함한 DSH 결과를 기기에서 읽습니다. 끼어들면 멈추며 MCP 미확인 상태는 유지됩니다. 샤오즈 기기 → 작업 보고에서 별도로 끌 수 있습니다.
+`dsh_task_report`에서 `all`은 전체 작업 공간, `workspace`와 번호는 개별 공간, `current`는 현재 대화, `unread`는 다음 미확인 보고입니다. 통화가 끝나면 대기열이 지워집니다.
 
 </details>
 

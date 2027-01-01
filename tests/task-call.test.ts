@@ -87,6 +87,7 @@ async function connected(
         ok: !reject,
         textChat: true,
         deviceCall: true,
+        receiptText: true,
         directText: true, // even a legacy client flag is not a server capability
         reports,
         status: {
@@ -298,8 +299,35 @@ test('通话中关闭回执仍为后台任务保活，手动挂断立即生效',
   assert.deepEqual(f.taskStates, [true])
 })
 
+test('官方默认按序提交文字回执，不开合成，不伪造播报确认，不触发等待', async (t) => {
+  const f = await connected(t, true)
+  assert.equal(taskReports.delivery(), 'xiaozhi')
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  assert.deepEqual(f.ops, ['connect', 'focus', 'localReport', 'notifyReceipt'])
+  assert.equal(f.phases.at(-1), 'ready')
+  assert.match(f.notices.at(-1) ?? '', /官方未确认/)
+  await f.report()
+  t.mock.timers.tick(9000)
+  await flush()
+  assert.equal(f.ops.filter((op) => op === 'notifyReceipt').length, 1)
+  assert.deepEqual(f.counts, [1])
+})
+
+test('自建服务选择本机朗读后不发送摘要', async (t) => {
+  const f = await connected(t, true, undefined, true)
+  taskReports.delivery('local')
+  await f.report()
+  t.mock.timers.tick(800)
+  await flush()
+  assert.equal(f.trace.at(-1), 'play')
+  assert.ok(!f.ops.includes('announce') && !f.ops.includes('notifyReceipt'))
+})
+
 test('回执等待小智听完、思考和播完，插话先同步停掉本机 TTS 再开启新一轮', async (t) => {
   const f = await connected(t, true)
+  taskReports.delivery('local')
   f.hooks.start()
   await f.report()
   const wait = async () => {
@@ -330,6 +358,7 @@ test('回执等待小智听完、思考和播完，插话先同步停掉本机 T
 
 test('本机打断只停回执，不向官方发送 abort，不重读，下一轮仍能朗读', async (t) => {
   const f = await connected(t, true)
+  taskReports.delivery('local')
   await f.report()
   t.mock.timers.tick(800)
   await flush()
@@ -352,6 +381,7 @@ test('本机打断只停回执，不向官方发送 abort，不重读，下一�
 
 test('关闭本机朗读立即静音，保留小智 MCP 查询和未读数量', async (t) => {
   const f = await connected(t, true)
+  taskReports.delivery('local')
   await f.report()
   t.mock.timers.tick(800)
   await flush()
@@ -376,6 +406,7 @@ test('等待合成期间用户开始说话，晚到的音频不能抢播或插�
         complete = resolve
       }),
   )
+  taskReports.delivery('local')
   await f.report()
   t.mock.timers.tick(800)
   await flush()
@@ -390,6 +421,7 @@ test('等待合成期间用户开始说话，晚到的音频不能抢播或插�
 
 test('本机合成失败不重试、不切到云端、不影响小智通话', async (t) => {
   const f = await connected(t, true, async () => Response.json({ ok: false }))
+  taskReports.delivery('local')
   await f.report()
   t.mock.timers.tick(800)
   await flush()
@@ -403,6 +435,7 @@ test('本机合成失败不重试、不切到云端、不影响小智通话', as
 
 test('连续回执逐个朗读，唤醒立即打断，保留官方查询队列', async (t) => {
   const f = await connected(t, true)
+  taskReports.delivery('local')
   await f.report(2)
   t.mock.timers.tick(800)
   await flush()
@@ -420,7 +453,7 @@ test('连续回执逐个朗读，唤醒立即打断，保留官方查询队列',
   assert.equal(f.call.closed, false)
 })
 
-test('自建服务先请求设备播报，八秒静音则取消后仅本机补读一次', async (t) => {
+test('自建服务先请求设备播报，八秒静音则提示未确认，不自动补读', async (t) => {
   const f = await connected(t, true, undefined, true)
   await f.report()
   t.mock.timers.tick(800)
@@ -432,9 +465,9 @@ test('自建服务先请求设备播报，八秒静音则取消后仅本机补�
   assert.equal(f.trace.at(-1), 'abort')
   t.mock.timers.tick(800)
   await flush()
-  assert.equal(f.trace.at(-1), 'play')
+  assert.match(f.notices.at(-1) ?? '', /未确认/)
   assert.equal(f.ops.filter((v) => v === 'announce').length, 1)
-  assert.equal(f.ops.filter((v) => v === 'speak').length, 1)
+  assert.equal(f.ops.filter((v) => v === 'speak').length, 0)
 })
 test('自建回执被用户打断时不触发本机重读，文字单独走 chat', async (t) => {
   const f = await connected(t, true, undefined, true)

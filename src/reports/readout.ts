@@ -16,17 +16,10 @@ interface Hooks {
   notice(message: string): void
 }
 
-/** Receipts are local output only. No connection to Opus encoding or MCP acknowledgement. */
+/** Dispatch exactly one destination. Neither path consumes the MCP inbox. */
 export class LocalReadout {
   #latest = 0
   #done = 0
-  #localOnly = 0
-  fallback(serial: number) {
-    if (!this.#enabled() || serial !== this.#done) return
-    this.#localOnly = serial
-    this.#done = serial - 1
-    this.schedule()
-  }
   #timer?: ReturnType<typeof setTimeout>
   #run?: AbortController
   #hooks: Hooks
@@ -36,8 +29,14 @@ export class LocalReadout {
   constructor(signal: AbortSignal, hooks: Hooks) {
     this.#hooks = hooks
     this.#signal = signal
+    let destination = taskReports.delivery()
     const off = taskReports.subscribe(() => {
       if (!this.#enabled()) this.cancel(true)
+      else if (destination !== taskReports.delivery()) {
+        this.cancel()
+        this.schedule()
+      }
+      destination = taskReports.delivery()
     })
     signal.addEventListener(
       'abort',
@@ -94,7 +93,8 @@ export class LocalReadout {
         return
       }
       if (!this.#enabled() || this.#hooks.ready() !== output) return
-      if (item.serial !== this.#localOnly && this.#hooks.announce?.(item.serial)) {
+      if (taskReports.delivery() === 'xiaozhi') {
+        if (!this.#hooks.announce?.(item.serial)) this.#hooks.notice('文字回执未送达，可向小智查询。')
         this.#done = item.serial
         return
       }
@@ -114,7 +114,14 @@ export class LocalReadout {
         signal,
       )
       if (signal.aborted) return
-      if (!result.ok || !result.data) throw Error()
+      if (!result.ok || !result.data) {
+        if (voice === 'kokoro' && result.message) {
+          this.#done = attempt
+          this.#hooks.notice(result.message)
+          return
+        }
+        throw Error()
+      }
       const bytes = Uint8Array.from(atob(result.data), (c) => c.charCodeAt(0))
       const buffer = await output.context.decodeAudioData(bytes.buffer)
       if (signal.aborted || !this.#enabled() || this.#hooks.ready() !== output) return
@@ -149,7 +156,11 @@ export class LocalReadout {
     } catch {
       if (!signal.aborted) {
         this.#done = attempt
-        this.#hooks.notice('本机朗读不可用，回执仍可向小智查询。')
+        this.#hooks.notice(
+          taskReports.delivery() === 'local'
+            ? '本机朗读不可用，回执仍可向小智查询。'
+            : '文字回执未送达，可向小智查询。',
+        )
       }
     } finally {
       if (this.#run === run) {

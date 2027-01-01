@@ -113,6 +113,15 @@ export class DeviceTurn {
     this.#wake = this.#accept = true
     this.#json({ type: 'listen', state: 'detect', text: word })
   }
+  /** Best-effort text notification. It is not a wake, a tool turn or a delivery acknowledgement. */
+  reportText(text: string) {
+    ensure(
+      !this.#selfHosted && !this.#listening && !this.#accept && !!text.trim() && text.length <= 256,
+      'ORDER',
+      '回执通道不可用',
+    )
+    this.#json({ type: 'text', text })
+  }
   /** xiaozhi-esp32-server extension. Never open a tool turn for automatic announcements. */
   message(text: string, announcement = false) {
     ensure(this.#selfHosted && !this.#listening && !this.#accept, 'ORDER', '当前不能发送文字')

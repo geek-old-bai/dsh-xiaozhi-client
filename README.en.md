@@ -1,3 +1,5 @@
+<p align="center"><img src="./icon.svg" width="76" height="76" alt="Xiaozhi"></p>
+
 <p align="center">
   <a href="README.md">简体中文</a> · <b>English</b> · <a href="README.ja.md">日本語</a> · <a href="README.ru.md">Русский</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a>
 </p>
@@ -329,9 +331,9 @@ Queued reports use the active language when read. The filtered excerpt stays in 
 <details>
 <summary><b>Why can I check device status but not DSH tasks?</b></summary>
 
-In official mode, expand Local draft to type. Manage reports in DSH Settings → Xiaozhi Client. The public device protocol only documents listen/detect for wake events. The client never sends drafts or synthesizes them. Filtered DSH receipts stay in memory for the call. Xiaozhi can call dsh_task_report with scope current for the selected conversation or unread to fetch one pending result, including background tasks. Hanging up or disabling the option in Device → Task reports clears results. The service may retain tool responses.
+In official mode, typed drafts stay local. During voice calls, automatic reports default to filtered text, including background sessions. The official service has not confirmed delivery. A self-hosted server may save reports in chat history. Choose local playback under Task reports to keep automatic summaries on this device.
 
-During calls, local speech reads filtered DSH results by default, including background tasks. It waits for Xiaozhi to finish and stops when you interrupt. Playback uses the system voice or Kokoro with a Chinese or English UI. Disable it separately under Device → Task reports. Local playback leaves MCP results unread.
+Ask Xiaozhi to call `dsh_task_report` with `all` for workspace counts, `workspace` and a number for one group, `current` for the selected chat or `unread` for the next receipt. Failed text delivery never triggers speech synthesis. Disconnecting clears the queue.
 
 </details>
 

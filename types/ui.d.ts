@@ -6,6 +6,7 @@
 export type ReportMode = 'client' | 'custom' | 'off'
 export interface TaskReportsUI {
   mode(): ReportMode
+  delivery(value?: 'xiaozhi' | 'local'): 'xiaozhi' | 'local'
   localReadout(value?: boolean): boolean
   enabled(value: boolean): boolean
   /** Return the disposer from ctx.effect. Custom registers its own MCP separately. */

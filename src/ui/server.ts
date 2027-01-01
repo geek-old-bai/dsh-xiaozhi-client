@@ -32,7 +32,7 @@ export const switcher = `
   </div>
   <div id="xzCustom" hidden>
     <label>OTA 地址<input type="url" id="xzOta" maxlength="512" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8003/xiaozhi/ota/"></label>
-    <p>文字和语音发往自建服务。开启回执朗读时，脱敏摘要会发给该服务并写入对话历史。</p>
+    <p>文字和语音发往自建服务。选择小智文字时，脱敏回执会进入服务端历史。</p>
   </div>
   <p role="alert" hidden></p>
   <footer><button type="button">取消</button><button type="submit">保存设置</button></footer>

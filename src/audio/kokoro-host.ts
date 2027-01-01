@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
+import { macLoadIssue, macLibraryDirectory } from './mac-sherpa.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -186,8 +187,7 @@ async function downloadKokoro(partial: string, lifetime: AbortSignal) {
         ['ENOSPC', 'EROFS', 'EACCES', 'EPERM', 'EIO', 'EDQUOT'].includes(String(error.code))
       )
         throw Error('无法写入模型，请检查磁盘空间和目录权限。')
-      if (url === kokoroArchive.mirror)
-        throw Error('Kokoro 官方源和镜像均下载或校验失败，请检查网络后重试。')
+      if (url === kokoroArchive.mirror) throw Error('Kokoro 官方源和镜像均下载或校验失败，请检查网络后重试。')
       await rm(partial, { force: true })
     } finally {
       clearTimeout(stall)
@@ -275,6 +275,7 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
   return result
 }
 
+class KokoroRuntimeError extends Error {}
 async function loadKokoro() {
   const dir = modelDir()
   if (!installed()) throw Error('Kokoro 模型未下载')
@@ -282,7 +283,20 @@ async function loadKokoro() {
   if (!loading) {
     const task = (async () => {
       const require = createRequire(import.meta.url)
-      const native = require('sherpa-onnx-node') as Native
+      let native: Native
+      try {
+        if (process.platform === 'darwin') {
+          const dir = macLibraryDirectory(process.arch)
+          if (dir) require(join(dir, 'sherpa-onnx.node'))
+        }
+        native = require('sherpa-onnx-node') as Native
+      } catch (error) {
+        throw new KokoroRuntimeError(
+          process.platform === 'darwin'
+            ? macLoadIssue(process.arch, error)
+            : 'Kokoro 原生推理库加载失败，请检查 Sherpa 依赖。',
+        )
+      }
       const config = {
         model: {
           kokoro: {
@@ -356,6 +370,8 @@ export async function kokoroSpeak(
         }),
       })
       if (signal.aborted) return undefined
+      if (!audio.samples?.length || !audio.samples.some((v) => Number.isFinite(v) && Math.abs(v) > 0.0001))
+        return { ok: false, message: 'Kokoro 未生成有效声音，请更换文本或检查模型。' }
       const pcm = pcm16(audio.samples)
       try {
         return { ok: true, data: wave(pcm, audio.sampleRate).toString('base64') }
@@ -363,8 +379,9 @@ export async function kokoroSpeak(
         pcm.fill(0)
       }
     })
-  } catch {
+  } catch (error) {
     if (signal.aborted) return undefined
+    if (error instanceof KokoroRuntimeError) return { ok: false, message: error.message }
     return { ok: false, message: 'Kokoro 本机朗读加载或合成失败，请检查模型文件或稍后重试。' }
   }
 }

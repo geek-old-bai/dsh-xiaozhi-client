@@ -57,7 +57,7 @@ export function registerSidebar(
         'aria-hidden': true,
       },
       h('path', {
-        d: 'M3 17v-5a9 9 0 0 1 18 0v5M3 13h3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2zM21 13h-3a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1a2 2 0 0 0 2-2z',
+        d: 'M12 3v3M9 6h6q5 0 5 5v4q0 5-5 5h-4l-4 2v-2q-3-1-3-5v-4q0-5 5-5ZM2 12v3m20-3v3M9 12v2m6-2v2',
       }),
     )
   }

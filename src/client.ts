@@ -6,7 +6,7 @@ import { followLocale } from './locale/current.ts'
 import manifest from '../package.json' with { type: 'json' }
 import { createXiaozhiService } from './service.ts'
 import { createUI } from './ui/index.ts'
-import { trackFocus } from './reports/client.ts'
+import { trackFocus, trackWorkspaces } from './reports/client.ts'
 import { registerSidebar } from './ui/sidebar.ts'
 
 declare const __AUDIO_CHUNK__: string
@@ -39,6 +39,10 @@ window.__ModuleLoader__.load({
         ctx.inject?.(['sessions'], (scope) =>
           scope.effect(() => trackFocus(scope.sessions), 'Xiaozhi: selected session'),
         )
+        ctx.inject?.(['workspaces'], (scope) => {
+          if (scope.workspaces?.list)
+            scope.effect(() => trackWorkspaces(scope.workspaces), 'Xiaozhi: workspace membership')
+        })
         ctx.inject?.(['slots', 'layout'], (scope) => {
           layout = scope.layout
           registerSidebar(scope, require('react'), ui.panelId, core, sidebar)

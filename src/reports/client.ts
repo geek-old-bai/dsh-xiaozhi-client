@@ -4,13 +4,27 @@
 
 import type { TaskReportsUI, ReportMode } from '../../types/ui.d.ts'
 
+export type { Sessions, Workspaces } from './workspaces.ts'
+import { summarize, type Sessions, type Workspaces, type Row } from './workspaces.ts'
+
 const key = 'xiaozhi-client.task-reports.v1'
 // Do not require a DOM when a headless host only registers the client service.
 let events: EventTarget | undefined
 const changes = () => (events ??= new EventTarget())
-type Row = { id: string; running?: boolean; retainedBy?: { mainView?: number } }
-export type Sessions = {
-  list: { getSnapshot(): { byId: Record<string, Row | undefined> }; subscribe(fn: () => void): () => void }
+let spaces: Workspaces['list'] | undefined
+export function trackWorkspaces(workspaces: Workspaces) {
+  const source = (spaces = workspaces.list)
+  const notify = () => changes().dispatchEvent(new Event('focus'))
+  const off = source.subscribe(notify)
+  notify()
+  return () => {
+    off()
+    if (spaces === source) spaces = undefined
+    notify()
+  }
+}
+export function workspaceCounts() {
+  return summarize(list, spaces)
 }
 let list: Sessions['list'] | undefined
 export function trackFocus(sessions: Sessions) {
@@ -46,6 +60,19 @@ export const taskReports: TaskReportsUI = {
       return localStorage.getItem(key) === 'off' ? 'off' : 'client'
     } catch {
       return 'client'
+    }
+  },
+  delivery(value) {
+    try {
+      const setting = key + '.delivery'
+      if (value !== undefined) {
+        if (value !== 'local' && value !== 'xiaozhi') throw new Error()
+        localStorage.setItem(setting, value)
+        changed()
+      }
+      return localStorage.getItem(setting) === 'local' ? 'local' : 'xiaozhi'
+    } catch {
+      return 'xiaozhi'
     }
   },
   localReadout(value) {
