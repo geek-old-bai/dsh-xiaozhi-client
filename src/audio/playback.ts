@@ -3,12 +3,16 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import type { Analysis } from './protocol.ts'
+import type { AudioSettings } from './settings.ts'
 
 export type Playback = { context: AudioContext; bus: GainNode }
 
 /** Render and echo reference both come from the output of this one gain.
  * Never touch system volume. A quick VAD hint only ducks, never sends audio. */
-export function playbackBus(context: AudioContext, duck: boolean) {
+export function playbackBus(context: AudioContext, settings: Pick<AudioSettings, 'duck' | 'voiceprint'>) {
+  // Early VAD has no speaker identity. With owner filtering the verified
+  // start callback handles interruption, so leave this gain alone.
+  const duck = settings.duck && settings.voiceprint !== 'owner'
   const bus = context.createGain()
   bus.connect(context.destination)
   let reduced = false

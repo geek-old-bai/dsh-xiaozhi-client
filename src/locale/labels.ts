@@ -1370,6 +1370,16 @@ export const labels = {
     'Ativação oficial · só texto',
     '공식 호출 · 텍스트만',
   ],
+  自动回到待唤醒时播放语音提示: [
+    'Speak when returning to standby automatically',
+    '自動で待機に戻るときに音声で知らせる',
+    'Avisar por voz al volver automáticamente al modo de espera',
+    'Annoncer le retour automatique en veille',
+    'Automatische Rückkehr in den Standby ansagen',
+    'Озвучивать автоматический переход в режим ожидания',
+    'Avisar por voz ao voltar automaticamente ao modo de espera',
+    '자동 대기 전환 시 음성으로 알림',
+  ],
   本机唤醒或官方未回应时播放提示音: [
     'Chime on local wake or no server response',
     'ローカル起動時や応答がない時に音を鳴らす',
@@ -1607,9 +1617,9 @@ export const detail = {
     'DSH 기본 창으로 돌아가세요. 마이크가 계속 일시 중지되면 샤오즈 기기 → 로컬 테스트에서 확인하세요.',
   ],
   仅发送已录入说话人: ['Enrolled speakers only'],
-  '声纹在本机核对。未通过的语音不会送去识别、传给小智或触发任务。空闲时会在本机温和地提示重说，静音时只显示文字。匹配分数不代表音量，也不能证明身份。':
+  '声纹在本机核对。未通过的语音不会送去识别、传给小智或触发任务。核对前不会压低播报音量。插话门槛最低为 0.50，短句会更严格。匹配分数不能证明身份。':
     [
-      'Voices are matched locally. Unmatched speech is excluded from recognition, transmission and tasks. Local retry prompts are text-only when muted. The score measures neither volume nor identity.',
+      'Voices are matched locally. Unmatched speech is excluded from recognition, transmission and tasks. Playback stays at full volume during verification. Interruptions require at least 0.50, with a higher threshold for short phrases. A match cannot prove identity.',
     ],
   '录入 3 段不同内容的话（每段 2 至 5 秒），或点「测试声纹」查看本次得分。': [
     'Record three different phrases (2–5 s each) or test your voice to check the score.',

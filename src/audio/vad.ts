@@ -14,7 +14,9 @@ const maxFrames = 225
 export type VoiceHooks = {
   start: () => void
   sustained?: () => void
-  utterance: (pcm: Int16Array) => void
+  /** Keep the full audio for recognition, but count only VAD-confirmed speech
+   * when applying duration-sensitive speaker checks. */
+  utterance: (pcm: Int16Array, voicedSamples?: number) => void
   noise: () => void
   /** Optional streaming consumer gets the pre-roll and each new frame exactly once. */
   stream?: (pcm: Int16Array) => void
@@ -138,13 +140,14 @@ export class SpeechSegments {
       while (this.#recent.length > keep) this.#recent.shift()?.fill(0)
       this.#voice = this.#recent
       this.#recent = []
-      this.#strong = this.#hold
+      this.#strong = 1
       this.#hooks.start()
       for (const frame of this.#voice) this.#hooks.stream?.(frame)
       this.#hooks.sustained?.()
       return
     }
     this.#voice.push(pcm)
+    if (info.voice) this.#strong++
     const full = this.#voice.length >= (this.#hooks.maxFrames ?? maxFrames)
     if (!info.voice && ++this.#gap < this.#ending && !full) return
     // Buffer a short pause locally. Restore a resumed syllable only after
@@ -160,15 +163,16 @@ export class SpeechSegments {
   }
   #finish() {
     const frames = this.#voice
-    if (this.#strong < this.#hold) {
+    if (!this.#neural && this.#strong < this.#hold) {
       this.reset()
       this.#hooks.noise()
       return
     }
     const clip = new Int16Array(frames.length * frameSize)
+    const voicedSamples = this.#strong * frameSize
     for (const [i, frame] of frames.entries()) clip.set(frame, i * frameSize)
     this.reset()
-    this.#hooks.utterance(clip)
+    this.#hooks.utterance(clip, voicedSamples)
   }
   reset() {
     for (const frame of this.#recent) frame.fill(0)

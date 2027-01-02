@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.11</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.12</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -60,7 +60,7 @@ Los modelos se descargan cuando hacen falta. La frase se detecta localmente. Las
 | Instalar desde Git en el escritorio | [Pegar la URL de Git](#git-url) |
 | Desarrollar o actualizar | [Clonar](#clone) → [Compilar y comprobar](#build) |
 
-El escritorio y la web usan los perfiles `desktop` y `web` respectivamente. Habilita una sola copia por perfil. Si usas una versión personalizada, prueba en otro perfil y comprueba que tu interfaz admita la versión 0.6.11. Los comandos usan Windows PowerShell.
+El escritorio y la web usan los perfiles `desktop` y `web` respectivamente. Habilita una sola copia por perfil. Si usas una versión personalizada, prueba en otro perfil y comprueba que tu interfaz admita la versión 0.6.12. Los comandos usan Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -96,7 +96,7 @@ pnpm check
 Esta salida indica que la compilación y las cuatro comprobaciones locales se completaron correctamente. El último comando imprime la ruta para instalar en el escritorio.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.11 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.12 · 4/4 本地接口通过
 ```
 
 La comprobación se ejecuta en otro proceso sin activar el micrófono, descargar modelos ni contactar con Xiaozhi. Para comprobar la ventana abierta de DSH, consulta [Integración de voz](#voice).

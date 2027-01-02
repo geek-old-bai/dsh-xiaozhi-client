@@ -89,6 +89,39 @@ test('唤醒前不保留音频，唤醒后仅早期信号不能开始上行或�
   }
 })
 
+test('自然回到待唤醒只提示一次，重新唤醒、播报和挂断取消提示，主动重置保持安静', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { hooks } = observe()
+  const cues: AbortSignal[] = []
+  const gate = new VoiceGate(
+    { ...defaults, awakeSeconds: 5 },
+    { ...hooks, standby: (signal) => cues.push(signal) },
+    failCheck,
+  )
+  gate.wakeNow()
+  gate.reset()
+  t.mock.timers.tick(5000)
+  assert.equal(cues.length, 0)
+  gate.wakeNow()
+  gate.setEngaged(true)
+  t.mock.timers.tick(9000)
+  assert.equal(cues.length, 0)
+  gate.setEngaged(false)
+  t.mock.timers.tick(10000)
+  assert.equal(cues.length, 1)
+  assert.equal(cues[0].aborted, false)
+  gate.wakeNow()
+  assert.ok(cues[0].aborted)
+  t.mock.timers.tick(5000)
+  gate.setEngaged(true)
+  assert.ok(cues[1].aborted)
+  gate.setEngaged(false)
+  gate.wakeNow()
+  t.mock.timers.tick(5000)
+  gate.close()
+  assert.ok(cues[2].aborted)
+})
+
 test('唤醒倒计时结束重新上锁，不将过期的帧当作命令', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { hooks, count, states, sent } = observe()
@@ -178,7 +211,11 @@ test('Silero 预留起音，短暂停顿先缓存，确认后每帧只发一次�
 
 test('参考信号来自小智自己的播报总线。只在播报中压低音量，结束后恢复，不更改系统音量', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  for (const enabled of [true, false]) {
+  for (const [duck, voiceprint, enabled] of [
+    [true, 'off', true],
+    [false, 'off', false],
+    [true, 'owner', false],
+  ] as const) {
     const calls: number[][] = []
     const destination = {}
     let disconnected = false
@@ -193,7 +230,7 @@ test('参考信号来自小智自己的播报总线。只在播报中压低音�
       },
     }
     const context = { currentTime: 1, state: 'running', destination, createGain: () => bus }
-    const player = playbackBus(context as unknown as AudioContext, enabled)
+    const player = playbackBus(context as unknown as AudioContext, { duck, voiceprint })
     assert.equal(player.bus, bus)
     player.update(early)
     player.update({ ...quiet, render: true })

@@ -9,7 +9,7 @@ export type RetryHint = { text: string; speak: boolean }
 
 /** The similarity score is not a volume meter. Compare the strongest
  * 20 ms speech frames (~ -33 dBFS), not the mean including VAD silence. */
-export function retryCause(clip: Int16Array, score?: number): RetryCause {
+export function retryCause(clip: Int16Array, score?: number, voicedSamples = clip.length): RetryCause {
   if (!Number.isFinite(score) || !clip.length) return 'engine'
   let loudest = 0
   for (let i = 0; i < clip.length; i += 320) {
@@ -19,7 +19,7 @@ export function retryCause(clip: Int16Array, score?: number): RetryCause {
     loudest = Math.max(loudest, energy / (end - i))
   }
   if (loudest > 0 && loudest < 720 * 720) return 'soft'
-  if (clip.length < 16000 * voiceprintMinimumSeconds) return 'short'
+  if (voicedSamples < 16000 * voiceprintMinimumSeconds) return 'short'
   return 'unclear'
 }
 export function voiceRetry(cause: RetryCause) {

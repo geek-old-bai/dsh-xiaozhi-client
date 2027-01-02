@@ -75,6 +75,7 @@ export const audioDialog = `<style>${style}</style>
    <div class="ap-row" id="apChimeBox" hidden>
     <label class="ap-check" id="apOfficialBox"><input id="apOfficialWake" type="checkbox">官方唤醒 · 只发唤醒词文字</label>
     <label class="ap-check"><input id="apChime" type="checkbox">本机唤醒或官方未回应时播放提示音</label>
+    <label class="ap-check" id="apStandbyBox"><input id="apStandby" type="checkbox">自动回到待唤醒时播放语音提示</label>
    </div>
    <div id="apTune" class="ap-row" hidden>
     <div id="apKwsBox"><label for="apKwsThreshold">唤醒门槛 · 越高越严格 <output id="apKwsThresholdOut"></output></label>
@@ -96,7 +97,7 @@ export const audioDialog = `<style>${style}</style>
   <div id="apVoiceBox" hidden>
    <label for="apVoiceprintThreshold">匹配门槛 · 越高越严格 <output id="apVoiceprintThresholdOut"></output></label>
    <input type="range" id="apVoiceprintThreshold" min="0.3" max="0.95" step="0.05">
-   <p>声纹在本机核对。未通过的语音不会送去识别、传给小智或触发任务。空闲时会在本机温和地提示重说，静音时只显示文字。匹配分数不代表音量，也不能证明身份。</p>
+   <p>声纹在本机核对。未通过的语音不会送去识别、传给小智或触发任务。核对前不会压低播报音量。插话门槛最低为 0.50，短句会更严格。匹配分数不能证明身份。</p>
    <p id="apVoiceNote" role="status" aria-live="polite">录入 3 段不同内容的话（每段 2 至 5 秒），或点「测试声纹」查看本次得分。</p>
    <div class="ap-training-row">
     <button type="button" id="apVoiceEnroll">录入我的声纹</button>
@@ -215,6 +216,8 @@ export function attachAudioSettings(
     el('apConnectBox').hidden = typeof core.defaults.connectChime !== 'boolean'
     field('ConnectChime').checked = value.connectChime !== false
     field('Chime').checked = value.wakeChime
+    el('apStandbyBox').hidden = typeof core.defaults.standbyReply !== 'boolean'
+    field('Standby').checked = value.standbyReply !== false
     el('apOfficialBox').hidden = typeof core.defaults.officialWake !== 'boolean'
     field('OfficialWake').checked = !!value.officialWake
     void showVoiceState()
@@ -240,6 +243,7 @@ export function attachAudioSettings(
       wake: value('Wake') as AudioSettings['wake'],
       connectChime: field('ConnectChime').checked,
       wakeChime: field('Chime').checked,
+      standbyReply: field('Standby').checked,
       ...(typeof core.defaults.officialWake === 'boolean'
         ? { officialWake: field('OfficialWake').checked }
         : {}),
@@ -313,7 +317,7 @@ export function attachAudioSettings(
     el('apEnergyBox').hidden = cfg.vad === 'silero'
     el('apKwsBox').hidden = cfg.wake !== 'sherpa'
     el('apLegacyBox').hidden = cfg.wake === 'sherpa'
-    el('apDuckBox').hidden = cfg.vad !== 'silero' && cfg.wake !== 'sherpa'
+    el('apDuckBox').hidden = cfg.voiceprint === 'owner' || (cfg.vad !== 'silero' && cfg.wake !== 'sherpa')
     el('apModeBox').hidden = cfg.vad !== 'webrtc'
     el('apPhraseBox').hidden = el('apTune').hidden = cfg.wake === 'off'
     el('apChimeBox').hidden = cfg.wake === 'off'

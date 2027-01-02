@@ -5,9 +5,10 @@
 import { retryCause, retryPrompts, voiceRetry } from '../src/audio/voiceprint-feedback.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import type { VoiceSessionHooks } from '../src/audio/gate.ts'
+import { VoiceGate, type VoiceSessionHooks } from '../src/audio/gate.ts'
 import { createOwnerGate } from '../src/audio/voiceprint-gate.ts'
 import { normalizeEmbedding, type VoiceprintOwner } from '../src/audio/voiceprint.ts'
+import { defaults } from '../src/audio/settings.ts'
 
 const unit = (values: number[]) => normalizeEmbedding(Float32Array.from(values))
 const owner: VoiceprintOwner = {
@@ -119,6 +120,108 @@ test('missing embedder or embed failure fails closed', async () => {
   await Promise.resolve()
   assert.deepEqual(events, ['filtered', 'filtered'])
   assert.ok(clip1.every((v) => v === 0) && clip2.every((v) => v === 0))
+})
+
+test('宽松声纹设置仅用于普通对话，正在等待或朗读时不让边缘匹配插话', async () => {
+  for (const [when, threshold, score, accepted] of [
+    ['idle', 0.35, 0.42, true],
+    ['start', 0.35, 0.42, false],
+    ['end', 0.35, 0.42, false],
+    ['pending', 0.35, 0.42, false],
+    ['pending', 0.75, 0.68, false],
+    ['pending', 0.35, 0.72, true],
+  ] as const) {
+    const { events, hooks } = harness()
+    let active = when === 'start'
+    const gate = createOwnerGate(
+      hooks,
+      () => async () => unit([score, Math.sqrt(1 - score ** 2), 0, 0]),
+      owner,
+      threshold,
+      undefined,
+      () => active,
+    )
+    gate.hooks.start()
+    gate.hooks.stream?.(new Int16Array(320).fill(1))
+    gate.hooks.sustained?.()
+    active = when === 'end'
+    const clip = new Int16Array(16000).fill(1)
+    gate.hooks.utterance(clip)
+    active = when === 'pending'
+    await Promise.resolve()
+    assert.deepEqual(events, accepted ? ['start', 'stream:1', 'sustained', 'utterance:1'] : ['filtered'], when)
+    assert.ok(clip.every((v) => v === 0))
+  }
+})
+
+test('实际通话的 34 帧静音尾巴不能让旁人短句降低插话门槛，强匹配仍可打断', async () => {
+  const { events, hooks } = harness()
+  let score = 0.55
+  const filter = createOwnerGate(
+    { ...hooks, endFrames: 34, preserveBargeIn: true },
+    () => async () => unit([score, Math.sqrt(1 - score ** 2), 0, 0]),
+    owner,
+    0.35,
+    undefined,
+    (): boolean => gate.engaged,
+  )
+  const gate = new VoiceGate({ ...defaults, wake: 'off', voiceprint: 'owner' }, filter.hooks, async () => 0)
+  gate.setEngaged(true)
+  const input = (voice: boolean) =>
+    gate.write(new Int16Array(320).fill(100), { voice, early: voice, render: true, keyword: false })
+  try {
+    for (score of [0.55, 0.85]) {
+      for (let i = 0; i < 18; i++) input(true)
+      for (let i = 0; i < 34; i++) input(false)
+      assert.equal(events.length, 0)
+      await Promise.resolve()
+      if (score === 0.55) {
+        assert.deepEqual(events, ['filtered'])
+        events.length = 0
+      } else {
+        assert.equal(events[0], 'start')
+        assert.equal(events.at(-1), 'utterance:100')
+        assert.equal(events.filter((s) => s.startsWith('stream:')).length, 52)
+      }
+    }
+  } finally {
+    gate.close()
+  }
+})
+
+test('插话的短句阈值仅按人声帧计算，前置噪音、停顿和静音尾巴都不计入', async () => {
+  for (const frames of [18, 39, 40]) {
+    for (const preRoll of [0, 32, 85]) {
+      const { events, hooks } = harness()
+      const score = 0.55
+      const ownerOnly = createOwnerGate(
+        { ...hooks, endFrames: 34, preserveBargeIn: true },
+        () => async () => unit([score, Math.sqrt(1 - score ** 2), 0, 0]),
+        owner,
+        0.35,
+        undefined,
+        () => true,
+      )
+      const gate = new VoiceGate({ ...defaults, wake: 'off', voiceprint: 'owner' }, ownerOnly.hooks, async () => 0)
+      const feed = (count: number, voice: boolean, amplitude: number) => {
+        for (let i = 0; i < count; i++)
+          gate.write(new Int16Array(320).fill(amplitude), { voice, early: voice, render: true, keyword: false })
+      }
+      try {
+        gate.setEngaged(true)
+        feed(preRoll, false, preRoll === 85 ? 140 : 0)
+        feed(9, true, 1000)
+        if (preRoll === 85) feed(12, false, 100)
+        feed(frames - 9, true, 1000)
+        feed(34, false, 50)
+        await Promise.resolve()
+        if (frames < 40) assert.deepEqual(events, ['filtered'])
+        else assert.equal(events[0], 'start')
+      } finally {
+        gate.close()
+      }
+    }
+  }
 })
 
 test('a cancelled session never replays held audio, and clear zeroes pending frames', async () => {

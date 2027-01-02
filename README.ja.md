@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.11</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.12</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -60,7 +60,7 @@
 | デスクトップ版に Git から直接導入 | [Git URL を貼り付け](#git-url) |
 | 開発・更新 | [クローン](#clone) → [ビルドと確認](#build) |
 
-デスクトップ版は `desktop`、Web 版は `web` プロファイルを使います。同名のプラグインは各プロファイルで 1 つだけ有効にしてください。カスタム版をお使いの場合は別のプロファイルで UI プラグインと 0.6.11 の互換性を確認してください。コマンド例は Windows PowerShell 用です。
+デスクトップ版は `desktop`、Web 版は `web` プロファイルを使います。同名のプラグインは各プロファイルで 1 つだけ有効にしてください。カスタム版をお使いの場合は別のプロファイルで UI プラグインと 0.6.12 の互換性を確認してください。コマンド例は Windows PowerShell 用です。
 
 <a id="zip"></a>
 
@@ -96,7 +96,7 @@ pnpm check
 次の表示が出ればビルドと 4 つのローカル API の確認は成功です。最後のコマンドで表示されるパスはデスクトップ版で使います。
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.11 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.12 · 4/4 本地接口通过
 ```
 
 確認は別プロセスで実行され、マイクの起動、モデルの取得、小智への接続は行いません。起動中の DSH で確認する方法は[音声の組み込み](#voice)をご覧ください。

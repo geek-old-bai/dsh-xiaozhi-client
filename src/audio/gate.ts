@@ -43,6 +43,8 @@ export interface VoiceSessionHooks extends VoiceHooks {
   /** Invalidate all pending worker and worklet frames. */
   invalidate?(): void
   wake?(state: WakeState, detected?: boolean): void
+  /** Only a natural end of an open listening window, never a privacy reset. */
+  standby?(signal: AbortSignal): void
   /** Optional text notification for an existing official call. No microphone data. */
   detect?(word: string, progress: (state: WakeResponse) => void): boolean
   feedback?(value: WakeFeedback): void
@@ -68,6 +70,7 @@ export class VoiceGate {
   #blocked = false
   #closed = false
   #announced = false
+  #standby?: AbortController
   #idle = 0
   #audible = 0
   #lastFeedback?: WakeFeedback['kind']
@@ -88,9 +91,9 @@ export class VoiceGate {
           this.#schedule()
           hooks.noise()
         },
-        utterance: (clip) => {
+        utterance: (clip, voicedSamples) => {
           this.#schedule()
-          hooks.utterance(clip)
+          hooks.utterance(clip, voicedSamples)
         },
       },
       settings,
@@ -129,8 +132,12 @@ export class VoiceGate {
   get speaking() {
     return this.#listen.speaking || this.#keyword.speaking
   }
+  get engaged() {
+    return this.#engaged
+  }
   #change(value: WakeState, detected = false) {
     if (this.#closed || value === this.#state) return
+    this.#standby?.abort()
     this.#state = value
     this.#idle = this.#audible = 0
     this.#lastFeedback = undefined
@@ -138,6 +145,7 @@ export class VoiceGate {
   }
   #feedback(value: WakeFeedback) {
     if (this.#closed || this.#state !== 'armed') return
+    if (value.kind === 'hearing') this.#standby?.abort()
     this.#idle = this.#audible = 0
     if (value.kind === this.#lastFeedback) return
     this.#lastFeedback = value.kind
@@ -174,8 +182,10 @@ export class VoiceGate {
   setEngaged(active: boolean) {
     if (this.#closed || this.#engaged === active) return
     this.#engaged = active
-    if (active) clearTimeout(this.#expiry)
-    else if (!this.speaking) this.#schedule()
+    if (active) {
+      this.#standby?.abort()
+      clearTimeout(this.#expiry)
+    } else if (!this.speaking) this.#schedule()
   }
   #schedule() {
     clearTimeout(this.#expiry)
@@ -183,7 +193,22 @@ export class VoiceGate {
     if (this.#state !== 'open' || this.#closed) return
     const ms = this.#settings.awakeSeconds * 1000
     this.#due = performance.now() + ms
-    this.#expiry = setTimeout(() => this.reset(), ms)
+    this.#expiry = setTimeout(() => this.#expire(), ms)
+  }
+  #expire() {
+    if (this.#closed || this.#engaged || this.#state !== 'open' || this.speaking) return
+    this.reset()
+    if (
+      !this.#hooks.standby ||
+      !this.#settings.standbyReply ||
+      this.#closed ||
+      this.#engaged ||
+      this.#hooks.blocked?.() ||
+      this.#hooks.busy?.()
+    )
+      return
+    this.#standby = new AbortController()
+    this.#hooks.standby(this.#standby.signal)
   }
   async #recognize(clip: Int16Array) {
     const key = (this.#key = new AbortController())
@@ -245,7 +270,7 @@ export class VoiceGate {
       !this.#listen.speaking &&
       performance.now() >= this.#due
     ) {
-      this.reset()
+      this.#expire()
       return false
     }
     return true
@@ -290,6 +315,7 @@ export class VoiceGate {
   }
   #reset(rearm: boolean, preserveDeadline: boolean) {
     if (this.#closed) return
+    this.#standby?.abort()
     this.#hooks.invalidate?.()
     this.#heard = 0
     this.#key?.abort()
@@ -307,6 +333,7 @@ export class VoiceGate {
   close() {
     if (this.#closed) return
     this.#closed = true
+    this.#standby?.abort()
     clearTimeout(this.#expiry)
     this.#key?.abort()
     this.#key = undefined

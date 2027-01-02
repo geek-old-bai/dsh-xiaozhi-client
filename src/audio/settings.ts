@@ -24,6 +24,7 @@ export type AudioSettings = {
   wake: 'sherpa' | 'off' | 'windows' | 'template'
   connectChime: boolean
   wakeChime: boolean
+  standbyReply: boolean
   officialWake: boolean
   word: string
   threshold: number
@@ -55,6 +56,7 @@ export const defaults: Readonly<AudioSettings> = Object.freeze({
   wake: 'sherpa',
   connectChime: true,
   wakeChime: true,
+  standbyReply: true,
   officialWake: true,
   word: '你好小智',
   threshold: 82,
@@ -98,6 +100,7 @@ export function validSettings(value: unknown): value is AudioSettings {
     (a.wake === 'sherpa' || a.wake === 'off' || a.wake === 'windows' || a.wake === 'template') &&
     typeof a.connectChime === 'boolean' &&
     typeof a.wakeChime === 'boolean' &&
+    typeof a.standbyReply === 'boolean' &&
     typeof a.officialWake === 'boolean' &&
     validWakeWord(a.word) &&
     inRange(a.threshold, 60, 98) &&
@@ -131,6 +134,7 @@ export function readSettings(store: Pick<PreferenceStore, 'getItem'>) {
           cuaContinue: defaults.cuaContinue,
           connectChime: defaults.connectChime,
           wakeChime: true,
+          standbyReply: data.wakeChime !== false,
           officialWake: defaults.officialWake,
           voiceprint: defaults.voiceprint,
           voiceprintThreshold: defaults.voiceprintThreshold,

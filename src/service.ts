@@ -6,6 +6,8 @@ import { createUpdates } from './updates/client.ts'
 import { taskReports } from './reports/client.ts'
 
 import { retryPrompts } from './audio/voiceprint-feedback.ts'
+import { announceStandby } from './audio/standby.ts'
+import { current as currentLocale } from './locale/current.ts'
 import { askCompanion, companionModels } from './companion/client.ts'
 import { desktopWindow, type CallWindow } from './call-window.ts'
 import { callHistory, type CallReason } from './call-history.ts'
@@ -68,11 +70,7 @@ export type Preview = {
 
 /** The only owner of microphone acquisition and the voice model lifecycle.
  * A consuming DSH plugin must supply its own abort signal for every use. */
-export function createXiaozhiService(
-  lifetime: AbortSignal,
-  loadAudio?: LoadAudio,
-  openPlugins?: () => void,
-) {
+export function createXiaozhiService(lifetime: AbortSignal, loadAudio?: LoadAudio, openPlugins?: () => void) {
   const template = new PhraseTemplate()
   const models = createModelManager(lifetime, loadAudio)
   const observers = new Set<(value: Monitor) => void>()
@@ -215,7 +213,31 @@ export function createXiaozhiService(
           }
           hooks.utterance(clip)
         },
+        standby: (cancel) => {
+          if (mode || !hooks.detect || !device || !gate.playback) return
+          const valid = (): boolean =>
+            gate.state === 'armed' &&
+            !gate.engaged &&
+            !gate.speaking &&
+            !hidden() &&
+            !hooks.blocked?.() &&
+            !hooks.busy?.()
+          void announceStandby(
+            speech,
+            gate.playback,
+            AbortSignal.any([scope, cancel, AbortSignal.timeout(5500)]),
+            valid,
+            settings.localVoice,
+            currentLocale(),
+          )
+        },
         wake: (state, detected) => {
+          // A keyword is not a speaker match. Keep the local wake window
+          // open for the next utterance without cancelling the current reply.
+          if (filterOwner && gate.engaged && (state === 'open' || state === 'checking')) {
+            publish({ wake: state, feedback: undefined, wakeReply: undefined })
+            return
+          }
           const official = !!(detected && !mode && settings.officialWake && hooks.detect)
           publish({
             wake: state,
@@ -264,6 +286,7 @@ export function createXiaozhiService(
               owner,
               settings.voiceprintThreshold,
               () => scope.aborted,
+              (): boolean => gate.engaged || status.wakeReply === 'playing' || status.wakeReply === 'waiting',
             )
           : undefined
       const sessionHooks: VoiceSessionHooks = ownerGate ? ownerGate.hooks : gateHooks

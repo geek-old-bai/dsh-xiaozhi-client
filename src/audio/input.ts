@@ -57,7 +57,7 @@ export async function capture(
   signal.throwIfAborted()
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) throw Error('浏览器不支持本机录音')
   const context = new AudioContext({ sampleRate: 16000, latencyHint: 'interactive' })
-  const playback = playbackBus(context, settings.duck)
+  const playback = playbackBus(context, settings)
   let stream: MediaStream | undefined
   let mic: MediaStreamAudioSourceNode | undefined
   let node: AudioWorkletNode | undefined

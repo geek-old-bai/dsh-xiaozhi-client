@@ -3,10 +3,16 @@
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
 import { retryCause } from './voiceprint-feedback.ts'
+import { defaults } from './settings.ts'
 import type { VoiceSessionHooks } from './gate.ts'
 import { matchOwner, voiceprintMinimumSeconds, type VoiceprintOwner } from './voiceprint.ts'
 
 export type VoiceprintEmbedder = (pcm: Int16Array) => Promise<Float32Array>
+
+function unpaddedLength(clip: Int16Array) {
+  const start = clip.findIndex((v) => v !== 0)
+  return start < 0 ? 0 : clip.findLastIndex((v) => v !== 0) + 1 - start
+}
 
 /** Owner-only voiceprint gate. Holds start / stream / sustained / utterance
  * for the whole utterance; only a clip whose voiceprint matches the enrolled
@@ -18,8 +24,9 @@ export function createOwnerGate(
   owner: VoiceprintOwner,
   threshold: number,
   cancelled?: () => boolean,
+  interrupting?: () => boolean,
 ) {
-  let held: { frames: Int16Array[]; sustained: boolean } | undefined
+  let held: { frames: Int16Array[]; sustained: boolean; interrupting: boolean } | undefined
   let generation = 0
   let checking: { clip: Int16Array; frames: Int16Array[] } | undefined
   const clear = () => {
@@ -41,7 +48,7 @@ export function createOwnerGate(
     noise: clear,
     start: () => {
       clear()
-      held = { frames: [], sustained: false }
+      held = { frames: [], sustained: false, interrupting: !!interrupting?.() }
     },
     stream: (pcm) => {
       if (held) held.frames.push(pcm.slice())
@@ -49,14 +56,20 @@ export function createOwnerGate(
     sustained: () => {
       if (held) held.sustained = true
     },
-    utterance: (clip) => {
+    utterance: (clip, voicedSamples) => {
       const current = held
       held = undefined
+      // Older callers supply raw PCM only. Ignore zero padding on both ends.
+      // Live capture supplies a VAD count excluding pre-roll and inner pauses.
+      const samples = voicedSamples ?? unpaddedLength(clip)
+      // Playback may finish before the embedding arrives, or start while
+      // the speaker is still talking. Protect either side of that boundary.
+      const overlap = current?.interrupting || interrupting?.()
       const revision = ++generation
       const frames = current?.frames ?? []
       checking = { clip, frames }
       const drop = (score?: number) => {
-        const cause = retryCause(clip, score)
+        const cause = retryCause(clip, score, samples)
         clip.fill(0)
         frames.forEach((frame) => frame.fill(0))
         if (revision !== generation) return
@@ -78,8 +91,8 @@ export function createOwnerGate(
       void pending
         .then((embedding) => {
           if (revision !== generation || cancelled?.() || hooks.blocked?.() || hooks.busy?.()) return drop()
-          const seconds = clip.length / 16000
-          const required = seconds < voiceprintMinimumSeconds ? Math.min(0.95, threshold + 0.1) : threshold
+          const base = overlap || interrupting?.() ? Math.max(defaults.voiceprintThreshold, threshold) : threshold
+          const required = samples < 16000 * voiceprintMinimumSeconds ? Math.min(0.95, base + 0.1) : base
           const { match, score } = matchOwner(embedding, owner, required)
           if (!match) return drop(score)
           checking = undefined
