@@ -51,6 +51,8 @@ export async function capture(
   lost: () => void,
   settings: AudioSettings = { ...defaults },
   report?: (value: AppliedAudio) => void,
+  desktop?: { readonly verified: boolean; invalidate(): void },
+  acquired?: (pause: (mute: boolean) => void) => void,
 ) {
   signal.throwIfAborted()
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) throw Error('浏览器不支持本机录音')
@@ -87,6 +89,7 @@ export async function capture(
     signal.throwIfAborted()
     const track = stream.getAudioTracks()[0]
     if (!track || track.readyState !== 'live') throw new AudioSetupError('没有可用的麦克风音轨。')
+    if (desktop && !desktop.verified) track.enabled = false
     const applied = appliedAudio(settings, track.getSettings?.() ?? {})
     track.addEventListener('ended', lost, { once: true, signal })
     mic = context.createMediaStreamSource(stream)
@@ -96,6 +99,12 @@ export async function capture(
       channelCount: 1,
     })
     let silentUntil = 0
+    const pause = (mute: boolean) => {
+      if (signal.aborted) return
+      track.enabled = !mute
+      silentUntil = Math.max(silentUntil, context.currentTime)
+    }
+    acquired?.(pause)
     let firstPacket: (() => void) | undefined
     node.port.onmessage = ({ data }: MessageEvent<Samples & { first: number }>) => {
       const { pcm, ref, first } = data
@@ -105,9 +114,24 @@ export async function capture(
       } else if (context.currentTime - first / 16000 > 1.2) {
         pcm.fill(0)
         ref.fill(0)
-        lost()
+        // A throttled renderer may deliver a backlog when restored. Drop it
+        // and require a fresh desktop check before enabling this track again.
+        if (desktop) {
+          track.enabled = false
+          silentUntil = context.currentTime
+          desktop.invalidate()
+        } else lost()
       } else {
         firstPacket?.()
+        if (desktop && !desktop.verified) {
+          pcm.fill(0)
+          ref.fill(0)
+          if (track.enabled) {
+            track.enabled = false
+            desktop.invalidate()
+          }
+          return
+        }
         receive(pcm, ref)
       }
     }
@@ -141,11 +165,7 @@ export async function capture(
     report?.(applied)
     return {
       playback,
-      pause(mute: boolean) {
-        if (signal.aborted) return
-        track.enabled = !mute
-        silentUntil = Math.max(silentUntil, context.currentTime)
-      },
+      pause,
       invalidate() {
         // Drop queued worklet messages and a partial pre-boundary frame too.
         silentUntil = Math.max(silentUntil, context.currentTime)

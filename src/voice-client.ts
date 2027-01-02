@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
-import { isWindowsDesktop, WINDOW_PATH, WINDOW_TAG } from './window-contract.ts'
+import { isCallDesktop, WINDOW_PATH, WINDOW_TAG } from './window-contract.ts'
 import { localOrigin } from './origin.ts'
 import {
   DEVICE_PATH,
@@ -150,7 +150,7 @@ export async function checkVoiceRoutes(signal: AbortSignal) {
       return voiceMessage(error)
     }
   }
-  const desktop = isWindowsDesktop()
+  const desktop = isCallDesktop()
   const [device, offline, model, windowRoute] = await Promise.all([
     probe(DEVICE_PATH, DEVICE_TAG),
     probe(SPEECH_PATH, SPEECH_TAG),

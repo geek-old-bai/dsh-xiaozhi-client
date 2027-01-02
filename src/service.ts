@@ -52,6 +52,7 @@ import {
 export type { AudioSettings, AppliedAudio, VoiceGate, WakeState }
 export interface Monitor {
   active: boolean
+  inputPaused?: boolean
   wake: WakeState
   wakeReply?: 'local' | 'waiting' | WakeResponse
   feedback?: WakeFeedback
@@ -99,7 +100,14 @@ export function createXiaozhiService(
       () => {
         if (active !== controller) return
         active = undefined
-        publish({ active: false, wake: 'off', wakeReply: undefined, word: '', feedback: undefined })
+        publish({
+          active: false,
+          inputPaused: false,
+          wake: 'off',
+          wakeReply: undefined,
+          word: '',
+          feedback: undefined,
+        })
       },
       { once: true },
     )
@@ -137,7 +145,7 @@ export function createXiaozhiService(
     const settings: AudioSettings = { ...selected, streaming: wantsStreaming }
     if (!validSettings(settings)) throw new AudioSetupError('请检查语音参数和唤醒词。')
     const { controller, scope } = claim(signal)
-    const hidden = () => document.hidden && !surface?.verified
+    const hidden = () => (surface ? !surface.verified : document.hidden)
     // Owner-only voiceprint filter: only the enrolled speaker's complete
     // utterances may reach any consumer (ASR, cloud call, DSH submission).
     function lost(message?: string, reason?: CallReason) {
@@ -167,6 +175,9 @@ export function createXiaozhiService(
         scope.throwIfAborted()
       }
       let device: Awaited<ReturnType<typeof capture>> | undefined
+      // The user may switch Spaces after granting capture but before the
+      // worklet delivers its first block. The track must already obey mute.
+      let pauseTrack: ((mute: boolean) => void) | undefined
       let engine: Inference | undefined
       const gateHooks: VoiceSessionHooks = {
         ...hooks,
@@ -280,25 +291,30 @@ export function createXiaozhiService(
       surface?.bind(
         scope,
         (muted) => {
-          device?.pause(muted)
+          pauseTrack?.(muted)
+          publish({ inputPaused: muted })
           if (muted) {
             hooks.checkWindow?.()
             gate.suspendInput()
           } else device?.invalidate()
         },
-        (reason) => lost('窗口已隐藏或无法核实，已关闭麦克风。', reason),
+        (reason) => lost('桌面会话已暂停或窗口已关闭，麦克风已关闭。', reason),
       )
       // Run before the composer reads the page state. Keep the connection
       // during verification, but never release captured frames on that basis.
       document.addEventListener(
         'visibilitychange',
         () => {
-          if (device) surface?.change(document.hidden)
-          if (document.hidden && !surface?.retained) lost('窗口已隐藏，麦克风已关闭。', 'hidden')
+          surface?.change(document.hidden)
+          if (document.hidden && (!pauseTrack || !surface?.retained))
+            lost('窗口已隐藏，麦克风已关闭。', 'hidden')
         },
         { signal: scope, capture: true },
       )
       if (document.hidden) throw new AudioSetupError('请在可见的 DSH 窗口中开启麦克风。')
+      window.addEventListener('pagehide', () => lost('页面已关闭，麦克风已关闭。', 'session'), {
+        signal: scope,
+      })
       if (requiresEngine(settings)) {
         const weights = await models.ensure(settings, scope, (p) => {
           hooks.modelProgress?.(p)
@@ -357,8 +373,13 @@ export function createXiaozhiService(
             vad: settings.vad,
             feedback: undefined,
           }),
+        surface,
+        (pause) => {
+          pauseTrack = pause
+        },
       )
       scope.throwIfAborted()
+      if (surface) device.pause(!surface.verified)
       gate.playback = device.playback
       return gate
     } catch (error) {
@@ -442,8 +463,32 @@ export function createXiaozhiService(
     },
     ota: createOtaClient(lifetime),
     createPort: (onEvent: (event: BrowserEvent) => void) => new DevicePort(onEvent),
-    callCurrent: (events: CallEvents, profile?: import('../types/ui.d.ts').ServerProfile) => {
+    // Single-use official voice input for extensions. Never accept a caller's
+    // own window identity, permission state or verification callback.
+    createDesktopVoice() {
       const surface = read().cuaContinue ? desktopWindow() : undefined
+      if (!surface) return
+      let opened = false
+      return {
+        surface: Object.freeze({
+          get retained() {
+            return surface.retained
+          },
+          get verified() {
+            return surface.verified
+          },
+          computer: surface.computer.bind(surface),
+          warm: surface.warm.bind(surface),
+        }),
+        open: async (signal: AbortSignal, hooks: VoiceSessionHooks) => {
+          if (opened || !read().cuaContinue) throw new AudioSetupError('请重新开始通话。')
+          opened = true
+          return openVoice(signal, hooks, undefined, surface)
+        },
+      }
+    },
+    callCurrent: (events: CallEvents, profile?: import('../types/ui.d.ts').ServerProfile) => {
+      const surface = desktopWindow(read().cuaContinue)
       const call = new OfficialCall(
         (signal, hooks) => openVoice(signal, hooks, undefined, surface),
         events,

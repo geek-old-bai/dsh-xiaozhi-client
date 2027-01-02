@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.9</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.10</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -47,6 +47,8 @@
 
 > **ソースからインストール**　Git には `dist/` を含めません。ルートで[依存関係をインストール](#build)すると `prepare` が自動で生成します。動作確認後、[ローカルフォルダーを DSH に追加](#local)します。
 
+**バックグラウンド通話**　デスクトップ版では既定で有効です。通話中にアプリや macOS の操作スペースを切り替えたり、DSH を最小化したりしてもマイクは有効です。画面ロック時とスリープ時はマイクがオフになり、セッションの状態を確認できない間は入力が一時停止します。音声設定で無効にできます。
+
 ## インストール
 
 **npm では未公開です。** Git、ソース ZIP、ローカルフォルダーから導入してください。パッケージ名は `@geek-old-bai/dsh-xiaozhi-client`、ホスト側の ID は `geek-old-bai-xiaozhi-client` です。旧版と同じ `xiaozhiClient` サービスを提供するため、同じプロファイルではどちらか一方だけを有効にしてください。
@@ -58,7 +60,7 @@
 | デスクトップ版に Git から直接導入 | [Git URL を貼り付け](#git-url) |
 | 開発・更新 | [クローン](#clone) → [ビルドと確認](#build) |
 
-デスクトップ版は `desktop`、Web 版は `web` プロファイルを使います。同名のプラグインは各プロファイルで 1 つだけ有効にしてください。カスタム版をお使いの場合は別のプロファイルで UI プラグインと 0.6.9 の互換性を確認してください。コマンド例は Windows PowerShell 用です。
+デスクトップ版は `desktop`、Web 版は `web` プロファイルを使います。同名のプラグインは各プロファイルで 1 つだけ有効にしてください。カスタム版をお使いの場合は別のプロファイルで UI プラグインと 0.6.10 の互換性を確認してください。コマンド例は Windows PowerShell 用です。
 
 <a id="zip"></a>
 
@@ -94,7 +96,7 @@ pnpm check
 次の表示が出ればビルドと 4 つのローカル API の確認は成功です。最後のコマンドで表示されるパスはデスクトップ版で使います。
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.9 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.10 · 4/4 本地接口通过
 ```
 
 確認は別プロセスで実行され、マイクの起動、モデルの取得、小智への接続は行いません。起動中の DSH で確認する方法は[音声の組み込み](#voice)をご覧ください。

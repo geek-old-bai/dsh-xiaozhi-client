@@ -20,6 +20,7 @@ function pose(s: Readonly<PanelState>) {
   if (s.phase === 'speaking') return ['speaking', '小智正在说话']
   if (s.phase === 'hearing') return ['hearing', '正在听你说']
   if (s.typed) return ['ready', '文字会话']
+  if (s.inputPaused) return ['joining', '正在核实桌面，已暂停收音']
   return s.armed ? ['asleep', '待唤醒'] : ['ready', '对话中，可直接说话']
 }
 
@@ -168,7 +169,7 @@ function mountRobot(panel: PanelContext, open?: () => void) {
       .join(' · ')
     handle.title = message + (active ? ' · ' + active : '')
     handle.setAttribute('aria-label', handle.title)
-    const badge = offline ? 'micOff' : state.typed ? 'keyboard' : 'mic'
+    const badge = offline || state.inputPaused ? 'micOff' : state.typed ? 'keyboard' : 'mic'
     if (handle.dataset.badge !== badge) {
       handle.dataset.badge = badge
       handle.querySelector('span')!.innerHTML = icon(badge, 13)
@@ -213,6 +214,7 @@ export function callRobot(panel: PanelContext, open?: () => void) {
       state.server?.kind,
       state.typed,
       state.armed,
+      state.inputPaused,
       state.word,
       state.localReading,
       state.taskRunning,

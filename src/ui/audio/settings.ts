@@ -4,6 +4,7 @@
 
 import type { AudioSettings, AppliedAudio, XiaozhiService } from '../../service.ts'
 import type { KokoroStatus } from '../../voice-contract.ts'
+import { isCallDesktop } from '../../window-contract.ts'
 import { attachModelControls, modelControls } from './model-controls.ts'
 import { icon } from '../icons.ts'
 import { attachVoicePreview } from './preview.ts'
@@ -54,8 +55,8 @@ export const audioDialog = `<style>${style}</style>
    <label class="ap-check"><input id="apGain" type="checkbox">自动调节音量</label>
    <label class="ap-check" id="apDuckBox"><input id="apDuck" type="checkbox">插话时降低小智音量</label>
    <div id="apCuaBox">
-     <label class="ap-check"><input id="apCua" type="checkbox">电脑操作时保留小智通话</label>
-     <p>通话时切换到其他应用仍可收音和插话。最小化或锁屏会关麦。</p>
+     <label class="ap-check"><input id="apCua" type="checkbox">切换窗口或最小化时保留通话</label>
+     <p>已接通后可在后台收音和插话。锁屏或休眠时关麦。无法核实桌面状态时暂停收音。</p>
    </div>
    <p id="apActual">测试收音可查看麦克风处理状态。</p>
   </section>
@@ -207,7 +208,7 @@ export function attachAudioSettings(
       input.value = String(v)
     }
     field('Duck').checked = value.duck
-    el('apCuaBox').hidden = location.protocol !== 'dsh-app:' || !/^Win/i.test(navigator.platform)
+    el('apCuaBox').hidden = !isCallDesktop()
     field('Cua').checked = !!value.cuaContinue
     field('Noise').checked = value.noiseSuppression
     field('Gain').checked = value.autoGainControl

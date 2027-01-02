@@ -218,7 +218,8 @@ export function defaultPanel(
     voice.setAttribute('aria-label', voice.title)
     desk.dataset.server = s.server.kind
     showComposer(hosted)
-    examples.hidden = !hosted || !idle || form.hidden || !!(s.history.length || s.userText || s.assistantText)
+    examples.hidden =
+      !hosted || !idle || form.hidden || !!(s.history.length || s.userText || s.assistantText)
     el('#chatIntro').hidden = !idle
     if (latest?.server !== s.server) {
       sync()
@@ -229,25 +230,30 @@ export function defaultPanel(
     el('#chatTask').hidden = idle || !s.taskRunning
     el('#chatReceipts').hidden = !s.unreadReports
     el('#chatReceipts b').textContent = String(s.unreadReports ?? 0)
-    const status = s.localReading
-      ? '本机正在朗读 DSH 回执'
-      : s.typed && s.phase === 'ready'
-        ? '文字会话'
-        : s.armed && s.phase === 'ready'
-          ? '待唤醒'
-          : phases[s.phase]
+    const paused = s.inputPaused && s.phase === 'ready'
+    const status = paused
+      ? '正在核实桌面，已暂停收音'
+      : s.localReading
+        ? '本机正在朗读 DSH 回执'
+        : s.typed && s.phase === 'ready'
+          ? '文字会话'
+          : s.armed && s.phase === 'ready'
+            ? '待唤醒'
+            : phases[s.phase]
     el('#chatStatus').textContent = status
     el('#chatGreeting').textContent = idle ? '你好，我是小智' : status
     el('#chatHint').textContent =
       s.message ||
-      (s.armed && s.phase === 'ready' && el('#wakeBanner').hidden ? '请说“' + s.word + '”，或点按唤醒。' : '')
+      (!paused && s.armed && s.phase === 'ready' && el('#wakeBanner').hidden
+        ? '请说“' + s.word + '”，或点按唤醒。'
+        : '')
     el('#chatHint').hidden = !el('#chatHint').textContent
     button('chatActivate').hidden = hidden.has('binding') || !s.message.includes('设备绑定')
     controls.start.hidden = !idle && !(s.typed && s.phase === 'ready')
     controls.start.disabled = busy
     controls.hangup.hidden = idle && !s.awaitingReport
     controls.hangup.textContent = s.awaitingReport ? '取消重连' : (options.labels?.hangup ?? '断开')
-    controls.wake.hidden = s.typed || s.phase !== 'ready' || !s.armed
+    controls.wake.hidden = !!paused || s.typed || s.phase !== 'ready' || !s.armed
     controls.interrupt.hidden = !s.localReading && s.phase !== 'waiting' && s.phase !== 'speaking'
     input.disabled = busy || !(idle || s.phase === 'ready')
     count()
@@ -272,7 +278,12 @@ export function defaultPanel(
         row.setAttribute('data-role', key === 'userText' ? 'me' : 'answer')
         row.children[0].textContent = key === 'userText' ? '我' : '小智'
         if (key === 'assistantText') {
-          renderCaption(row, turn[key], turn === s && ['waiting', 'speaking'].includes(s.phase), locale.text)
+          renderCaption(
+            row,
+            turn[key],
+            turn === s && ['waiting', 'speaking'].includes(s.phase),
+            locale.text,
+          )
         } else {
           row.querySelector('details[data-xz-tools]')?.remove()
           const body = row.querySelector('p')!

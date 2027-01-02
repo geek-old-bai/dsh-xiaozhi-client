@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.9</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.10</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -61,6 +61,8 @@ Speech models download on demand. Wake detection runs locally. Official calls re
 
 > **Install from source** — Git excludes `dist/`. [Install dependencies](#build) in the plugin root to generate it automatically via `prepare`. Run the check, then [add the local directory to DSH](#local).
 
+**Background calls** are on by default in the desktop app. During a call the microphone stays active when you switch apps or macOS Spaces, or minimize DSH. Locking the screen or putting the computer to sleep turns it off. Input pauses if the desktop session cannot be verified. You can turn this feature off in voice settings.
+
 ## Installation
 
 **No npm release yet.** Use Git, a source ZIP or a local folder. The package is `@geek-old-bai/dsh-xiaozhi-client` and the host plugin ID is `geek-old-bai-xiaozhi-client`. Both this and the legacy client provide `xiaozhiClient`. Enable only one per profile.
@@ -72,7 +74,7 @@ Speech models download on demand. Wake detection runs locally. Official calls re
 | Install directly from Git on desktop | [Paste a Git URL](#git-url) |
 | Develop or track updates | [Clone](#clone) → [Build and check](#build) |
 
-Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.9. Commands below use Windows PowerShell.
+Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.10. Commands below use Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -108,7 +110,7 @@ pnpm check
 The following output means the build and all four local endpoint checks passed. The final command prints the folder path to use on desktop.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.9 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.10 · 4/4 本地接口通过
 ```
 
 The check runs in a separate process without opening the microphone, downloading models or contacting Xiaozhi. To verify the service in a running DSH window, see [Voice integration](#voice).

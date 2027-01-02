@@ -56,6 +56,8 @@ public static class CallWindow {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("kernel32.dll")] static extern bool QueryUnbiasedInterruptTime(out ulong value);
+    static long? lastOffset;
     [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr obj, int index, StringBuilder name, uint length, out uint needed);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, uint attr, out int value, int size);
@@ -81,9 +83,17 @@ public static class CallWindow {
     public static string State(IntPtr hwnd, uint expected, int session) {
         uint owner; int cloak;
         if (GetWindowThreadProcessId(hwnd, out owner) == 0 || owner != expected) return "unknown";
-        if (IsIconic(hwnd)) return "minimized";
-        if (!IsWindowVisible(hwnd)) return "hidden";
         if (!Unlocked(session)) return "locked";
+        // Unbiased interrupt time excludes sleep. A resume must end even a
+        // minimized call before a freshly unlocked session can restore input.
+        ulong awake;
+        if (!QueryUnbiasedInterruptTime(out awake)) return "unknown";
+        long offset = DateTime.UtcNow.Ticks - (long)awake;
+        long? previous = lastOffset;
+        lastOffset = offset;
+        if (previous.HasValue && Math.Abs(offset - previous.Value) > TimeSpan.TicksPerSecond) return "suspended";
+        if (!IsWindowVisible(hwnd)) return "hidden";
+        if (IsIconic(hwnd)) return "minimized";
         if (DwmGetWindowAttribute(hwnd, 14, out cloak, 4) != 0) return "unknown";
         if (cloak != 0) return "hidden";
         IntPtr foreground = GetForegroundWindow();

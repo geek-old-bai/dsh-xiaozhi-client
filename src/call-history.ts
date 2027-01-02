@@ -5,11 +5,12 @@
 import { isRecord } from './voice-contract.ts'
 
 const messages = {
-  covered: '电脑操作中，窗口被遮挡，通话保留',
+  covered: '已切换窗口，通话保留',
   visible: '已回到 DSH',
   minimized: '窗口最小化，已关麦',
   hidden: '窗口或页面已隐藏，已关麦',
   locked: '锁屏或桌面不可用，已关麦',
+  suspended: '电脑休眠或会话中断，已关麦',
   unknown: '无法核实窗口状态，已关麦',
   session: '切换或关闭会话，已关麦',
   manual: '主动挂断',

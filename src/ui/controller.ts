@@ -106,6 +106,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal, shared = f
     publish({
       phase: 'idle',
       typed: false,
+      inputPaused: false,
       armed: false,
       taskRunning: false,
       unreadReports: 0,
@@ -208,7 +209,11 @@ export function controller(core: XiaozhiService, signal: AbortSignal, shared = f
         if (!live()) return false
         core.observe((m) => {
           if (live())
-            publish({ armed: m.wake === 'armed' || m.wake === 'checking', word: m.word || state.word })
+            publish({
+              armed: m.wake === 'armed' || m.wake === 'checking',
+              word: m.word || state.word,
+              inputPaused: !!m.inputPaused,
+            })
         }, active.signal)
         if (!live()) return false
       }

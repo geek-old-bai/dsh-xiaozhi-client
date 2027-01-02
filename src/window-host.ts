@@ -8,30 +8,37 @@ import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { voiceHandler } from './voice-host.ts'
+import { macCallState } from './mac-call-state.ts'
+import { watchMacConsole } from './mac-call-watch.ts'
 import { windowState, WINDOW_TAG, type HostWindow } from './window-contract.ts'
 
-type Watcher = { read(): Promise<HostWindow>; close(): void }
+type Watcher = { read(): Promise<HostWindow>; close(): void; readonly continuity?: string }
 
 /** Use only the local DSH desktop's own ancestry. The helper returns a
  * fixed enum, never a process id, a window handle, or a screen image. */
 function windows(): Watcher | undefined {
   if (
-    process.platform !== 'win32' ||
+    (process.platform !== 'win32' && process.platform !== 'darwin') ||
     !process.versions.electron ||
     process.env.ELECTRON_RUN_AS_NODE !== '1'
   )
     return
-  const bin = join(
-    process.env.SystemRoot || 'C:/Windows',
-    'System32',
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe',
-  )
+  const mac = process.platform === 'darwin'
+  const bin = mac
+    ? '/usr/bin/osascript'
+    : join(
+        process.env.SystemRoot || 'C:/Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      )
   const file = fileURLToPath(new URL('./windows-call-state.ps1', import.meta.url))
   const child = spawn(
     bin,
-    ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', file, String(process.ppid)],
+    mac
+      ? ['-l', 'JavaScript', '-e', '(' + macCallState.toString() + ')()']
+      : ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', file, String(process.ppid)],
     { windowsHide: true, stdio: 'pipe' },
   )
   let closed = false
@@ -56,7 +63,7 @@ function windows(): Watcher | undefined {
     resolve = undefined
     done(line)
   })
-  return {
+  const source: Watcher = {
     close,
     read: () =>
       new Promise<HostWindow>((done) => {
@@ -66,6 +73,7 @@ function windows(): Watcher | undefined {
         child.stdin.write('state\n')
       }),
   }
+  return mac ? watchMacConsole(source) : source
 }
 
 /** One pinned window per desktop. A long poll provides a clock even when
@@ -102,7 +110,8 @@ export function createWindowHandler(lifetime: AbortSignal, open: () => Watcher |
       if (pending === check) pending = undefined
       if (active !== monitor || lifetime.aborted) return
       if (state === 'unknown') close()
-      return { ok: true, state }
+      const continuity = state === 'shown' ? monitor.continuity : undefined
+      return { ok: true, state, continuity }
     },
     lifetime,
   )

@@ -38,6 +38,8 @@ export interface VoiceOptions {
 }
 export interface PanelState extends VoiceOptions {
   phase: VoicePhase
+  /** The desktop session has not yet been verified. No microphone input is allowed. */
+  inputPaused?: boolean
   typed: boolean
   server: Readonly<ServerProfile>
   /** Local activity flag. Independent of sharing task reports. */

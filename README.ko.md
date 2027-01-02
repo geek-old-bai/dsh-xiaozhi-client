@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.9</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.10</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -47,6 +47,8 @@
 
 > **소스에서 설치** — Git에는 `dist/`가 포함되지 않습니다. 루트에서 [의존성을 설치](#build)하면 `prepare`가 자동으로 생성합니다. 검사 후 [로컬 폴더를 DSH에 추가](#local)하세요.
 
+**백그라운드 통화**는 데스크톱에서 기본으로 켜져 있습니다. 통화 중 앱이나 macOS 데스크탑을 전환하거나 DSH를 최소화해도 마이크가 켜져 있습니다. 화면을 잠그거나 잠자기 모드로 전환하면 마이크가 꺼지며 세션을 확인할 수 없는 동안에는 입력이 일시 중지됩니다. 음성 설정에서 이 기능을 끌 수 있습니다.
+
 ## 플러그인 설치
 
 **아직 npm에 게시되지 않았습니다.** Git, 소스 ZIP 또는 로컬 폴더에서 설치하세요. 패키지 이름은 `@geek-old-bai/dsh-xiaozhi-client`이고 호스트 플러그인 ID는 `geek-old-bai-xiaozhi-client`입니다. 이전 버전과 같은 `xiaozhiClient` 서비스를 제공하므로 프로필마다 하나만 켜세요.
@@ -58,7 +60,7 @@
 | 데스크톱에 Git으로 바로 설치 | [Git 주소 붙여넣기](#git-url) |
 | 개발 및 업데이트 | [복제](#clone) → [빌드와 점검](#build) |
 
-데스크톱과 웹은 각각 `desktop`과 `web` 프로필을 사용합니다. 프로필마다 같은 이름의 클라이언트는 하나만 켜세요. 맞춤 버전이 있다면 별도 프로필에서 UI 플러그인이 0.6.9과 호환되는지 확인하세요. 아래 명령은 Windows PowerShell용입니다.
+데스크톱과 웹은 각각 `desktop`과 `web` 프로필을 사용합니다. 프로필마다 같은 이름의 클라이언트는 하나만 켜세요. 맞춤 버전이 있다면 별도 프로필에서 UI 플러그인이 0.6.10과 호환되는지 확인하세요. 아래 명령은 Windows PowerShell용입니다.
 
 <a id="zip"></a>
 
@@ -94,7 +96,7 @@ pnpm check
 아래와 같이 표시되면 빌드와 로컬 API 네 개의 점검이 끝난 것입니다. 마지막 명령이 출력하는 경로는 데스크톱 설치에 사용합니다.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.9 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.10 · 4/4 本地接口通过
 ```
 
 점검은 별도 프로세스에서 진행하며 마이크 사용, 모델 다운로드, 샤오즈 연결이 필요 없습니다. 실행 중인 DSH 창에서 확인하는 방법은 [음성 연동](#voice)을 참고하세요.

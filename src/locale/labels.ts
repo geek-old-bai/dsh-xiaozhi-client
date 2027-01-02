@@ -1570,9 +1570,26 @@ export const detail = {
   尽量开启: ['If available'],
   '必须开启，否则不收音': ['Required for mic use'],
   请求关闭: ['Request off'],
-  电脑操作时保留小智通话: ['Keep call active during computer use'],
-  '通话时切换到其他应用仍可收音和插话。最小化或锁屏会关麦。': [
-    'You can speak while using other apps. Minimizing or locking the screen turns off the mic.',
+  切换窗口或最小化时保留通话: [
+    'Keep calls active when switching or minimizing windows', 'ウィンドウの切り替えや最小化中も通話を続ける',
+    'Mantener la llamada al cambiar o minimizar ventanas', 'Maintenir l’appel en changeant ou en réduisant la fenêtre',
+    'Anrufe beim Fensterwechsel oder Minimieren fortsetzen', 'Продолжать звонок при смене или сворачивании окон',
+    'Manter a chamada ao alternar ou minimizar janelas', '창 전환 및 최소화 시 통화 유지',
+  ],
+  '已接通后可在后台收音和插话。锁屏或休眠时关麦。无法核实桌面状态时暂停收音。': [
+    'During a call the mic stays on in the background. Locking or sleeping disconnects it. Input pauses if the desktop cannot be verified.',
+    '通話中はバックグラウンドでも話せます。ロックやスリープ時はマイクを切り、状態を確認できない間は入力を一時停止します。',
+    'El micrófono sigue activo durante la llamada en segundo plano. Se apaga al bloquear o suspender el equipo y se pausa si no se puede verificar el escritorio.',
+    'Le micro reste actif pendant un appel en arrière-plan. Il est coupé au verrouillage ou à la mise en veille et suspendu si le bureau ne peut pas être vérifié.',
+    'Im Gespräch bleibt das Mikrofon im Hintergrund aktiv. Bei Sperre oder Ruhezustand wird es ausgeschaltet, bei unklarem Desktopstatus pausiert.',
+    'Во время звонка микрофон работает в фоне. При блокировке и переходе в сон он отключается. Если состояние рабочего стола неизвестно, ввод приостанавливается.',
+    'O microfone funciona em segundo plano durante a chamada. Ele é desligado no bloqueio ou na suspensão e pausado se não for possível verificar a área de trabalho.',
+    '통화 중에는 백그라운드에서도 말할 수 있습니다. 잠금 또는 절전 시 마이크가 꺼지고 상태를 확인할 수 없으면 입력이 일시 중지됩니다.',
+  ],
+  '正在核实桌面，已暂停收音': [
+    'Checking desktop · Mic paused', 'デスクトップ確認中・マイク一時停止', 'Verificando escritorio · Micrófono en pausa',
+    'Vérification du bureau · Micro en pause', 'Desktop wird geprüft · Mikrofon pausiert', 'Проверка рабочего стола · Микрофон на паузе',
+    'Verificando a área de trabalho · Microfone pausado', '데스크톱 확인 중 · 마이크 일시 중지',
   ],
   仅发送已录入说话人: ['Enrolled speakers only'],
   '声纹在本机核对。未通过的语音不会送去识别、传给小智或触发任务。空闲时会在本机温和地提示重说，静音时只显示文字。匹配分数不代表音量，也不能证明身份。':

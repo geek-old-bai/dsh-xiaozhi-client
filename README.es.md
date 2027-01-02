@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.9</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.10</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -47,6 +47,8 @@ Los modelos se descargan cuando hacen falta. La frase se detecta localmente. Las
 
 > **Instalación desde el código fuente** — Git excluye `dist/`. Al [instalar las dependencias](#build) en la raíz, `prepare` genera la carpeta. Ejecuta la comprobación y [añade la carpeta local a DSH](#local).
 
+**Llamadas en segundo plano**. En la aplicación de escritorio, el micrófono permanece activo por defecto al cambiar de aplicación o de espacio en macOS o al minimizar DSH durante una llamada. Se apaga al bloquear el equipo o ponerlo en reposo. La captura se pausa si no se puede verificar la sesión. Puedes desactivar esta función en los ajustes de voz.
+
 ## Instalación
 
 **Todavía no está publicado en npm.** Instala desde Git, un ZIP o una carpeta local. El paquete se llama `@geek-old-bai/dsh-xiaozhi-client` y su ID en el host es `geek-old-bai-xiaozhi-client`. Ambas versiones proporcionan `xiaozhiClient`. Activa solo una por perfil.
@@ -58,7 +60,7 @@ Los modelos se descargan cuando hacen falta. La frase se detecta localmente. Las
 | Instalar desde Git en el escritorio | [Pegar la URL de Git](#git-url) |
 | Desarrollar o actualizar | [Clonar](#clone) → [Compilar y comprobar](#build) |
 
-El escritorio y la web usan los perfiles `desktop` y `web` respectivamente. Habilita una sola copia por perfil. Si usas una versión personalizada, prueba en otro perfil y comprueba que tu interfaz admita la versión 0.6.9. Los comandos usan Windows PowerShell.
+El escritorio y la web usan los perfiles `desktop` y `web` respectivamente. Habilita una sola copia por perfil. Si usas una versión personalizada, prueba en otro perfil y comprueba que tu interfaz admita la versión 0.6.10. Los comandos usan Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -94,7 +96,7 @@ pnpm check
 Esta salida indica que la compilación y las cuatro comprobaciones locales se completaron correctamente. El último comando imprime la ruta para instalar en el escritorio.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.9 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.10 · 4/4 本地接口通过
 ```
 
 La comprobación se ejecuta en otro proceso sin activar el micrófono, descargar modelos ni contactar con Xiaozhi. Para comprobar la ventana abierta de DSH, consulta [Integración de voz](#voice).

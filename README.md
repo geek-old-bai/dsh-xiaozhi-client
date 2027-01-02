@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.9</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.10</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -68,6 +68,8 @@
 
 > **从源码安装**　Git 不跟踪 `dist/`。在[插件根目录安装依赖](#build)时，`prepare` 会自动构建并生成 `dist/`，随后运行自检，再将[本地目录添加到 DSH](#local)。
 
+**后台通话**　桌面端默认开启「切换窗口或最小化时保留通话」。接通后，切换应用、切换 macOS 桌面或最小化 DSH 时，麦克风仍可收音。锁屏或休眠会关麦，无法核实桌面状态时暂停收音。可在语音设置中关闭此功能。
+
 ## 安装插件
 
 **尚未发布到 npm。** 请从 Git、源码 ZIP 或本地目录安装。包名为 `@geek-old-bai/dsh-xiaozhi-client`，宿主插件 ID 为 `geek-old-bai-xiaozhi-client`，服务名仍为 `xiaozhiClient`。新旧版提供同名服务，请勿在同一配置中同时启用。
@@ -79,7 +81,7 @@
 | 桌面端从 Git 仓库直接安装 | [粘贴 Git 地址](#git-url) |
 | 修改代码或跟进更新 | [Git 克隆](#clone) → [构建并自检](#build) |
 
-桌面版和 Web 版分别使用 `desktop` 和 `web` 配置。每份配置只启用一个同名客户端。如果已安装定制版，请在独立配置中试用，先确认界面插件兼容 0.6.9。以下命令使用 Windows PowerShell。
+桌面版和 Web 版分别使用 `desktop` 和 `web` 配置。每份配置只启用一个同名客户端。如果已安装定制版，请在独立配置中试用，先确认界面插件兼容 0.6.10。以下命令使用 Windows PowerShell。
 
 <a id="zip"></a>
 
@@ -115,7 +117,7 @@ pnpm check
 看到以下结果，说明本地构建和四个接口的探测都已通过。最后一条命令会打印插件目录，桌面端安装时要用到它。
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.9 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.10 · 4/4 本地接口通过
 ```
 
 自检在独立进程里运行，不开麦、不下载模型、不连接小智。要确认正在运行的 DSH 窗口已加载服务，请看[接入语音](#voice)。
