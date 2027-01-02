@@ -162,7 +162,7 @@ export function attachDevice(root: ShadowRoot, core: XiaozhiService, signal: Abo
     const voiceReport = el('#voiceReport')
     voiceReport.hidden = false
     voiceReport.textContent = '正在核对本机语音接口…'
-    const availability = await checkVoiceRoutes(signal)
+    const availability = await checkVoiceRoutes(signal, { desktopState: true })
     if (signal.aborted) return
     voiceReport.dataset.result = availability.ok ? 'ready' : 'error'
     voiceReport.textContent = availability.message

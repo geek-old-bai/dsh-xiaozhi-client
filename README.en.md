@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.10</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.11</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -74,7 +74,7 @@ Speech models download on demand. Wake detection runs locally. Official calls re
 | Install directly from Git on desktop | [Paste a Git URL](#git-url) |
 | Develop or track updates | [Clone](#clone) → [Build and check](#build) |
 
-Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.10. Commands below use Windows PowerShell.
+Desktop and Web use separate `desktop` and `web` profiles. Enable only one copy per profile. If you have a customized client, try a separate profile and check that your UI plugin supports 0.6.11. Commands below use Windows PowerShell.
 
 <a id="zip"></a>
 
@@ -110,7 +110,7 @@ pnpm check
 The following output means the build and all four local endpoint checks passed. The final command prints the folder path to use on desktop.
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.10 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.11 · 4/4 本地接口通过
 ```
 
 The check runs in a separate process without opening the microphone, downloading models or contacting Xiaozhi. To verify the service in a running DSH window, see [Voice integration](#voice).

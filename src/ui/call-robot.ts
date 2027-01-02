@@ -20,7 +20,7 @@ function pose(s: Readonly<PanelState>) {
   if (s.phase === 'speaking') return ['speaking', '小智正在说话']
   if (s.phase === 'hearing') return ['hearing', '正在听你说']
   if (s.typed) return ['ready', '文字会话']
-  if (s.inputPaused) return ['joining', '正在核实桌面，已暂停收音']
+  if (s.inputPaused) return ['joining', s.inputDelayed ? '收音暂停，正在重试' : '正在核实桌面，已暂停收音']
   return s.armed ? ['asleep', '待唤醒'] : ['ready', '对话中，可直接说话']
 }
 

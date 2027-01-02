@@ -104,6 +104,7 @@ export class CallWindow {
     const { signal } = this.#scope
     let poll = false
     let last = this.#clock()
+    let retryDelay = 900
     let continuity: string | undefined
     let recheck: string | undefined
     while (!signal.aborted) {
@@ -111,6 +112,7 @@ export class CallWindow {
       const sample = await this.#read(poll, signal).catch(() => 'unknown' as const)
       if (signal.aborted) return
       const state = typeof sample === 'string' ? sample : sample.state
+      if (state !== 'unknown') retryDelay = 900
       const observed = typeof sample === 'string' ? undefined : sample.continuity
       const now = this.#clock()
       const gap = now - last
@@ -150,7 +152,8 @@ export class CallWindow {
               signal.removeEventListener('abort', stop)
               resolve()
             }
-            const timer = setTimeout(stop, 900)
+            const timer = setTimeout(stop, retryDelay)
+            retryDelay = Math.min(2400, retryDelay * 2)
             signal.addEventListener('abort', stop, { once: true })
           })
         }

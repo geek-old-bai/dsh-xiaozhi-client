@@ -1591,6 +1591,21 @@ export const detail = {
     'Vérification du bureau · Micro en pause', 'Desktop wird geprüft · Mikrofon pausiert', 'Проверка рабочего стола · Микрофон на паузе',
     'Verificando a área de trabalho · Microfone pausado', '데스크톱 확인 중 · 마이크 일시 중지',
   ],
+  '收音暂停，正在重试': [
+    'Mic paused · Retrying', 'マイク一時停止・再試行中', 'Micrófono en pausa · Reintentando',
+    'Micro en pause · Nouvel essai', 'Mikrofon pausiert · Neuer Versuch', 'Микрофон на паузе · Повторная проверка',
+    'Microfone pausado · Tentando novamente', '마이크 일시 중지 · 다시 시도 중',
+  ],
+  '请回到 DSH 主窗口。若仍未恢复，请打开「小智设备 → 本机测试」运行自检。': [
+    'Return to the main DSH window. If the mic stays paused, run the check in Xiaozhi Device → Local test.',
+    'DSH のメイン画面に戻ってください。マイクが再開しない場合は「小智デバイス → ローカルテスト」で確認してください。',
+    'Vuelve a la ventana principal de DSH. Si el micrófono sigue en pausa, ve a Dispositivo Xiaozhi → Prueba local.',
+    'Revenez à la fenêtre principale de DSH. Si le micro reste en pause, lancez le test dans Appareil Xiaozhi → Test local.',
+    'Zurück zum DSH-Hauptfenster. Bleibt das Mikrofon pausiert, starte die Prüfung unter Xiaozhi-Gerät → Lokaler Test.',
+    'Вернитесь в главное окно DSH. Если микрофон не заработал, запустите проверку в разделе «Устройство Сяочжи → Локальный тест».',
+    'Volte à janela principal do DSH. Se o microfone continuar pausado, acesse Dispositivo Xiaozhi → Teste local.',
+    'DSH 기본 창으로 돌아가세요. 마이크가 계속 일시 중지되면 샤오즈 기기 → 로컬 테스트에서 확인하세요.',
+  ],
   仅发送已录入说话人: ['Enrolled speakers only'],
   '声纹在本机核对。未通过的语音不会送去识别、传给小智或触发任务。空闲时会在本机温和地提示重说，静音时只显示文字。匹配分数不代表音量，也不能证明身份。':
     [

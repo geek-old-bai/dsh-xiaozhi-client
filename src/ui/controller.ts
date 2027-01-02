@@ -107,6 +107,7 @@ export function controller(core: XiaozhiService, signal: AbortSignal, shared = f
       phase: 'idle',
       typed: false,
       inputPaused: false,
+      inputDelayed: false,
       armed: false,
       taskRunning: false,
       unreadReports: 0,
@@ -207,13 +208,22 @@ export function controller(core: XiaozhiService, signal: AbortSignal, shared = f
           if (live()) publish({ message })
         })
         if (!live()) return false
+        let delay: ReturnType<typeof setTimeout> | undefined
+        active.signal.addEventListener('abort', () => clearTimeout(delay), { once: true })
         core.observe((m) => {
-          if (live())
-            publish({
-              armed: m.wake === 'armed' || m.wake === 'checking',
-              word: m.word || state.word,
-              inputPaused: !!m.inputPaused,
-            })
+          if (!live()) return
+          const paused = !!m.inputPaused
+          if (paused && !state.inputPaused) {
+            delay = setTimeout(() => {
+              if (live() && state.inputPaused) publish({ inputDelayed: true })
+            }, 4000)
+          } else if (!paused) clearTimeout(delay)
+          publish({
+            armed: m.wake === 'armed' || m.wake === 'checking',
+            word: m.word || state.word,
+            inputPaused: paused,
+            inputDelayed: paused && !!state.inputDelayed,
+          })
         }, active.signal)
         if (!live()) return false
       }

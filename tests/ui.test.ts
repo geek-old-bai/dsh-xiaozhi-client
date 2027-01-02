@@ -12,6 +12,7 @@ function fixture(shared = false) {
   const life = new AbortController()
   let eventsRef: Parameters<XiaozhiService['callCurrent']>[0] | undefined
   let taskChanged: ((value: boolean) => void) | undefined
+  let paused: (value: boolean) => void = () => {}
   const ops: string[] = []
   const resumed: string[] = []
   let settings = { word: '你好小智', wake: 'sherpa', vad: 'silero', echo: 'aec3' }
@@ -27,7 +28,9 @@ function fixture(shared = false) {
     prepareVoice: async () => {
       ops.push('prepare')
     },
-    observe: () => {},
+    observe(listener: (m: { inputPaused: boolean }) => void) {
+      paused = (inputPaused) => listener({ inputPaused })
+    },
     callCurrent(events: Parameters<XiaozhiService['callCurrent']>[0]) {
       eventsRef = events
       taskChanged = events.taskChanged
@@ -58,9 +61,32 @@ function fixture(shared = false) {
     ops,
     resumed,
     events: () => eventsRef!,
+    pause: (value: boolean) => paused(value),
     task: (running: boolean) => taskChanged?.(running),
   }
 }
+
+test('持续静音才显示重试提示，复核通过或挂断后清除且不会丢失通话状态', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { panel, pause, life } = fixture()
+  t.after(() => life.abort())
+  await panel.start()
+  pause(true)
+  t.mock.timers.tick(3000)
+  pause(true)
+  assert.equal(panel.snapshot().inputDelayed, false)
+  t.mock.timers.tick(1000)
+  assert.equal(panel.snapshot().inputDelayed, true)
+  assert.equal(panel.snapshot().phase, 'ready')
+  pause(false)
+  assert.equal(panel.snapshot().inputDelayed, false)
+  assert.equal(panel.snapshot().inputPaused, false)
+  pause(true)
+  panel.hangup()
+  t.mock.timers.tick(5000)
+  assert.equal(panel.snapshot().inputDelayed, false)
+  assert.equal(panel.snapshot().phase, 'idle')
+})
 
 test('仅已接通的语音因空闲或意外断线后等待新回执，取消和隐藏窗口阻止迟到的重连', async (t) => {
   const page = Object.assign(new EventTarget(), { hidden: false })

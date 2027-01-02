@@ -232,7 +232,9 @@ export function defaultPanel(
     el('#chatReceipts b').textContent = String(s.unreadReports ?? 0)
     const paused = s.inputPaused && s.phase === 'ready'
     const status = paused
-      ? '正在核实桌面，已暂停收音'
+      ? s.inputDelayed
+        ? '收音暂停，正在重试'
+        : '正在核实桌面，已暂停收音'
       : s.localReading
         ? '本机正在朗读 DSH 回执'
         : s.typed && s.phase === 'ready'
@@ -243,10 +245,12 @@ export function defaultPanel(
     el('#chatStatus').textContent = status
     el('#chatGreeting').textContent = idle ? '你好，我是小智' : status
     el('#chatHint').textContent =
-      s.message ||
-      (!paused && s.armed && s.phase === 'ready' && el('#wakeBanner').hidden
-        ? '请说“' + s.word + '”，或点按唤醒。'
-        : '')
+      paused && s.inputDelayed
+        ? '请回到 DSH 主窗口。若仍未恢复，请打开「小智设备 → 本机测试」运行自检。'
+        : s.message ||
+          (!paused && s.armed && s.phase === 'ready' && el('#wakeBanner').hidden
+            ? '请说“' + s.word + '”，或点按唤醒。'
+            : '')
     el('#chatHint').hidden = !el('#chatHint').textContent
     button('chatActivate').hidden = hidden.has('binding') || !s.message.includes('设备绑定')
     controls.start.hidden = !idle && !(s.typed && s.phase === 'ready')

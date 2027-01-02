@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.10</code> · TypeScript · <a href="LICENSE">MIT</a>
+  <code>@geek-old-bai/dsh-xiaozhi-client</code> · <code>0.6.11</code> · TypeScript · <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -81,7 +81,7 @@
 | 桌面端从 Git 仓库直接安装 | [粘贴 Git 地址](#git-url) |
 | 修改代码或跟进更新 | [Git 克隆](#clone) → [构建并自检](#build) |
 
-桌面版和 Web 版分别使用 `desktop` 和 `web` 配置。每份配置只启用一个同名客户端。如果已安装定制版，请在独立配置中试用，先确认界面插件兼容 0.6.10。以下命令使用 Windows PowerShell。
+桌面版和 Web 版分别使用 `desktop` 和 `web` 配置。每份配置只启用一个同名客户端。如果已安装定制版，请在独立配置中试用，先确认界面插件兼容 0.6.11。以下命令使用 Windows PowerShell。
 
 <a id="zip"></a>
 
@@ -117,7 +117,7 @@ pnpm check
 看到以下结果，说明本地构建和四个接口的探测都已通过。最后一条命令会打印插件目录，桌面端安装时要用到它。
 
 ```text
-PASS @geek-old-bai/dsh-xiaozhi-client 0.6.10 · 4/4 本地接口通过
+PASS @geek-old-bai/dsh-xiaozhi-client 0.6.11 · 4/4 本地接口通过
 ```
 
 自检在独立进程里运行，不开麦、不下载模型、不连接小智。要确认正在运行的 DSH 窗口已加载服务，请看[接入语音](#voice)。

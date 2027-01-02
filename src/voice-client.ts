@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // https://github.com/geek-old-bai/dsh-xiaozhi-client
 
-import { isCallDesktop, WINDOW_PATH, WINDOW_TAG } from './window-contract.ts'
+import { isCallDesktop, WINDOW_PATH, WINDOW_TAG, windowState } from './window-contract.ts'
 import { localOrigin } from './origin.ts'
 import {
   DEVICE_PATH,
@@ -138,7 +138,26 @@ export async function voicePost(
   }
 }
 
-export async function checkVoiceRoutes(signal: AbortSignal) {
+// A route probe never starts the native monitor. Only an explicit, idle
+// desktop self-test may sample it. A live call owns its lock notifications.
+async function checkDesktopState(signal: AbortSignal) {
+  try {
+    const result = await voicePost(WINDOW_PATH, WINDOW_TAG, { op: 'state' }, signal, 10800)
+    if (!result.ok)
+      return 'DSH 宿主未能启动桌面检测。请保存工作，完全退出 DSH 后重新打开并运行自检。'
+    if (!windowState(result.state) || result.state === 'unknown')
+      return '系统未返回可验证的桌面状态。请解锁电脑，在 DSH 主窗口重新自检。'
+    if (result.state === 'locked' || result.state === 'suspended')
+      return '桌面已锁定或刚从休眠恢复。请解锁并回到 DSH 重新自检。'
+    if (result.state === 'hidden' || result.state === 'minimized')
+      return 'DSH 窗口已隐藏或最小化。请恢复窗口后重新自检。'
+    return undefined
+  } catch (error) {
+    return voiceMessage(error)
+  }
+}
+
+export async function checkVoiceRoutes(signal: AbortSignal, options?: { desktopState?: boolean }) {
   const probe = async (path: string, tag: string) => {
     try {
       const reply = await voicePost(path, tag, { op: 'probe' }, signal, 4500)
@@ -157,15 +176,18 @@ export async function checkVoiceRoutes(signal: AbortSignal) {
     probe(MODEL_PATH, MODEL_PROBE_TAG),
     desktop ? probe(WINDOW_PATH, WINDOW_TAG) : undefined,
   ])
+  const issue = model ?? device ?? offline ?? windowRoute
+  if (issue) return { ok: false, message: issue }
+  const sample = desktop && options?.desktopState === true
+  if (sample) {
+    const failure = await checkDesktopState(signal)
+    if (failure) return { ok: false, message: failure }
+  }
   return {
-    ok: !device && !offline && !model && !windowRoute,
+    ok: true,
     message:
-      model ??
-      device ??
-      offline ??
-      windowRoute ??
       '设备通话与离线语音接口均已加载，模型下载通道可用。' +
-        (desktop ? '通话窗口接口已加载。' : '') +
+        (sample ? '已核实桌面状态。' : desktop ? '通话窗口接口已加载。' : '') +
         '自检未访问模型站点。',
   }
 }

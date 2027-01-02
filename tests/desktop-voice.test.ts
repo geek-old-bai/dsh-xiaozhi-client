@@ -5,6 +5,7 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { runInNewContext } from 'node:vm'
 import { CallWindow, desktopWindow } from '../src/call-window.ts'
 import { type HostWindow, WINDOW_TAG } from '../src/window-contract.ts'
@@ -12,6 +13,7 @@ import { macCallState } from '../src/mac-call-state.ts'
 import { createXiaozhiService } from '../src/service.ts'
 import { defaults } from '../src/audio/settings.ts'
 import { createWindowHandler } from '../src/window-host.ts'
+import { clientVersion, voiceRevision } from '../src/voice-contract.ts'
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 function globalValue(t: TestContext, name: string, value: unknown) {
@@ -170,16 +172,19 @@ test('the native monitor only accepts state/watch with no external window identi
   }
 })
 
-test('macOS helper only allows a verified logged-in console and detects sleep', () => {
-  const good = { kCGSSessionOnConsoleKey: true, kCGSessionLoginDoneKey: true }
-  const checks = [
-    good,
-    {},
-    { ...good, CGSSessionScreenIsLocked: true },
-    { ...good, kCGSSessionOnConsoleKey: false },
-    good,
-  ]
+function readMacSessions(
+  input: unknown[],
+  opts: { sleep?: boolean; ref?: boolean; manualBind?: boolean; opaque?: boolean } = {},
+) {
+  const checks = [...input]
   const output: string[] = []
+  class Ref {
+    row: unknown
+    constructor(row: unknown) {
+      this.row = row
+    }
+  }
+  const next = () => (opts.ref ? new Ref(checks.shift()) : checks.shift())
   const bridge = Object.assign((text: string) => ({ dataUsingEncoding: () => text }), {
     NSFileHandle: {
       fileHandleWithStandardInput: {
@@ -191,18 +196,75 @@ test('macOS helper only allows a verified logged-in console and detects sleep', 
     },
     NSString: { alloc: { initWithDataEncoding: (js: string) => ({ js }) } },
     NSProcessInfo: { processInfo: { systemUptime: 1 } },
-    CGSessionCopyCurrentDictionary: () => checks.shift(),
+    CGSessionCopyCurrentDictionary: opts.manualBind ? undefined : next,
   })
   runInNewContext(
     '(' + macCallState.toString() + ')()',
     {
       $: bridge,
-      ObjC: { import() {}, deepUnwrap: (v: unknown) => v },
-      Date: { now: () => (checks.length === 1 ? 30000 : 1000) },
+      Ref: opts.opaque ? undefined : Ref,
+      ObjC: {
+        import() {},
+        bindFunction(name: string) {
+          assert.equal(name, 'CGSessionCopyCurrentDictionary')
+          bridge.CGSessionCopyCurrentDictionary = next
+        },
+        castRefToObject: (ref: Ref) => ref.row,
+        deepUnwrap: (v: unknown) => (v instanceof Ref ? undefined : v),
+      },
+      Date: { now: () => (opts.sleep && checks.length === 1 ? 30000 : 1000) },
     },
     { timeout: 1000 },
   )
-  assert.deepEqual(output, ['shown', 'unknown', 'locked', 'locked', 'suspended'])
+  return output
+}
+
+test('macOS helper only allows a verified logged-in console and detects sleep', () => {
+  const good = { kCGSSessionOnConsoleKey: true, kCGSessionLoginDoneKey: true }
+  const checks = [
+    good,
+    {},
+    { ...good, CGSSessionScreenIsLocked: true },
+    { ...good, kCGSSessionOnConsoleKey: false },
+    good,
+  ]
+  assert.deepEqual(readMacSessions(checks, { sleep: true }), [
+    'shown', 'unknown', 'locked', 'locked', 'suspended',
+  ])
+})
+
+test('Mac desktop verification accepts bridged flags without trusting missing or malformed values', () => {
+  const loggedIn = { kCGSSessionOnConsoleKey: 1, kCGSessionLoginDoneKey: 1 }
+  const samples = [
+    loggedIn,
+    { ...loggedIn, CGSSessionScreenIsLocked: 0 },
+    { ...loggedIn, CGSSessionScreenIsLocked: 1 },
+    { ...loggedIn, kCGSSessionOnConsoleKey: 0 },
+    { ...loggedIn, kCGSessionLoginDoneKey: 0 },
+    { ...loggedIn, kCGSSessionOnConsoleKey: '1' },
+    { ...loggedIn, CGSSessionScreenIsLocked: 'false' },
+    { ...loggedIn, CGSSessionScreenIsLocked: null },
+    { ...loggedIn, kCGSessionLoginDoneKey: 2 },
+    { kCGSSessionOnConsoleKey: true },
+    null,
+  ]
+  for (const opts of [{}, { ref: true }, { ref: true, opaque: true }, { manualBind: true }]) {
+    assert.deepEqual(readMacSessions(samples, opts), [
+      'shown', 'shown', 'locked', 'locked',
+      'unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown',
+    ])
+  }
+})
+
+test('macOS desktop can read the native GUI session without microphone or screen capture', {
+  skip: process.platform !== 'darwin',
+}, () => {
+  const status = execFileSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', '(' + macCallState.toString() + ')()'], {
+    encoding: 'utf8',
+    input: 'state\n',
+    timeout: 10000,
+  }).trim()
+  assert.match(status, /^(shown|locked)$/u, 'Run on a Mac with a logged-in desktop session')
 })
 
 test('the Dive service controls the actual input track, keeps its permission and releases it on lock', async (t) => {
@@ -378,7 +440,15 @@ async function macSpaces(t: TestContext, background = true, switchBeforeFirstFra
       async resume() {}
       async close() {}
     },
-    fetch(url: string) {
+    fetch(url: string, init: RequestInit) {
+      if (JSON.parse(String(init.body)).op === 'probe') {
+        return Promise.resolve(Response.json({
+          ok: true,
+          channel: new Headers(init.headers).get('x-xiaozhi-voice'),
+          version: clientVersion,
+          revision: voiceRevision,
+        }))
+      }
       assert.match(url, /\/call-window$/u)
       assert.equal(pending, undefined)
       return new Promise<Response>((resolve) => {
@@ -432,6 +502,7 @@ async function macSpaces(t: TestContext, background = true, switchBeforeFirstFra
     lost,
     voice,
     reply,
+    check: () => client.checkVoiceRoutes(life.signal, { desktopState: true }),
     change(hidden: boolean) {
       page.hidden = hidden
       page.dispatchEvent(new Event('visibilitychange'))
@@ -443,6 +514,24 @@ async function macSpaces(t: TestContext, background = true, switchBeforeFirstFra
     },
   }
 }
+
+test('Mac call recovers from an unavailable initial check, and self-test cannot steal a lock event', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { track, counts, lost, reply, check, frame } = await macSpaces(t)
+  await reply('unknown')
+  assert.equal(track.enabled, false)
+  assert.ok(frame().every((s) => s === 0))
+  assert.equal((await check()).ok, false)
+  t.mock.timers.tick(900)
+  await flush()
+  await reply('shown')
+  assert.equal(track.enabled, true)
+  assert.equal((await check()).ok, true)
+  assert.equal(counts.opens, 1)
+  await reply('locked')
+  assert.equal(track.readyState, 'ended')
+  assert.deepEqual(lost, ['locked'])
+})
 
 test('switching Mac Spaces between capture permission and the first frame retains the same muted track', async (t) => {
   const { track, counts, lost, reply, voice } = await macSpaces(t, true, true)

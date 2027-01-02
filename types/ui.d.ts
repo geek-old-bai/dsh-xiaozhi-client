@@ -40,6 +40,8 @@ export interface PanelState extends VoiceOptions {
   phase: VoicePhase
   /** The desktop session has not yet been verified. No microphone input is allowed. */
   inputPaused?: boolean
+  /** Desktop checks are still retrying after a sustained pause. */
+  inputDelayed?: boolean
   typed: boolean
   server: Readonly<ServerProfile>
   /** Local activity flag. Independent of sharing task reports. */

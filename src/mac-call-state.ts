@@ -5,8 +5,11 @@
 // This TypeScript function runs inside macOS's built-in scripting bridge.
 // Only the fixed word "state" enters the helper. Only an enum leaves it.
 type Data = { length: number }
+declare const Ref: new () => object
 declare const ObjC: {
   import(name: string): void
+  bindFunction(name: string, signature: [string, string[]]): void
+  castRefToObject(value: unknown): unknown
   deepUnwrap(value: unknown): Record<string, unknown>
 }
 declare const $: {
@@ -17,13 +20,39 @@ declare const $: {
     fileHandleWithStandardOutput: { writeData(data: Data): void }
   }
   NSString: { alloc: { initWithDataEncoding(data: Data, encoding: number): { js: string } } }
+  NSBundle: { bundleWithPath(path: string): { load: boolean } }
   NSProcessInfo: { processInfo: { systemUptime: number } }
   CGSessionCopyCurrentDictionary(): unknown
 }
 
 export function macCallState() {
   ObjC.import('Foundation')
-  ObjC.import('CoreGraphics')
+  try {
+    ObjC.import('CoreGraphics')
+  } catch {
+    // Some JXA installations have the framework but no bridge metadata.
+    if (!$.NSBundle.bundleWithPath('/System/Library/Frameworks/CoreGraphics.framework').load) return
+  }
+  if (typeof $.CGSessionCopyCurrentDictionary === 'undefined')
+    ObjC.bindFunction('CGSessionCopyCurrentDictionary', ['id', []])
+  // The entire function is passed to osascript. Keep the converters inside it.
+  function flag(value: unknown) {
+    if (value === true || value === 1) return true
+    if (value === false || value === 0) return false
+    return undefined
+  }
+  function session(raw: unknown) {
+    if (!raw) return
+    if (typeof Ref === 'function' && raw instanceof Ref)
+      return ObjC.deepUnwrap(ObjC.castRefToObject(raw))
+    try {
+      const value = ObjC.deepUnwrap(raw)
+      if (value && typeof value === 'object') return value
+    } catch {
+      // A reference may come from a bridge that doesn't expose a Ref constructor.
+    }
+    return ObjC.deepUnwrap(ObjC.castRefToObject(raw))
+  }
   const input = $.NSFileHandle.fileHandleWithStandardInput
   const output = $.NSFileHandle.fileHandleWithStandardOutput
   let offset: number | undefined
@@ -37,14 +66,18 @@ export function macCallState() {
     let state = 'unknown'
     try {
       const current = Date.now() - $.NSProcessInfo.processInfo.systemUptime * 1000
-      const user = ObjC.deepUnwrap($.CGSessionCopyCurrentDictionary())
+      const raw = $.CGSessionCopyCurrentDictionary()
+      // Depending on bridge metadata, Core Graphics returns either a
+      // CFDictionaryRef or a toll-free bridged NSDictionary.
+      const user = session(raw)
+      const locked = user?.CGSSessionScreenIsLocked
+      const consoleActive = flag(user?.kCGSSessionOnConsoleKey)
       if (offset !== undefined && Math.abs(offset - current) > 1000) state = 'suspended'
-      else if (user.CGSSessionScreenIsLocked === true || user.kCGSSessionOnConsoleKey === false)
-        state = 'locked'
+      else if (flag(locked) === true || consoleActive === false) state = 'locked'
       else if (
-        (user.CGSSessionScreenIsLocked === undefined || user.CGSSessionScreenIsLocked === false) &&
-        user.kCGSSessionOnConsoleKey === true &&
-        user.kCGSessionLoginDoneKey === true &&
+        (locked === undefined || flag(locked) === false) &&
+        consoleActive === true &&
+        flag(user?.kCGSessionLoginDoneKey) === true &&
         Number.isFinite(current)
       )
         state = 'shown'

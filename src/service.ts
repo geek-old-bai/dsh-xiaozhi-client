@@ -77,6 +77,7 @@ export function createXiaozhiService(
   const models = createModelManager(lifetime, loadAudio)
   const observers = new Set<(value: Monitor) => void>()
   let active: AbortController | undefined
+  let activeSurface: CallWindow | undefined
   let status: Monitor = { active: false, wake: 'off', word: '', vad: defaults.vad }
   const publish = (changes: Partial<Monitor>) => {
     status = { ...status, ...changes }
@@ -100,6 +101,7 @@ export function createXiaozhiService(
       () => {
         if (active !== controller) return
         active = undefined
+        activeSurface = undefined
         publish({
           active: false,
           inputPaused: false,
@@ -145,6 +147,7 @@ export function createXiaozhiService(
     const settings: AudioSettings = { ...selected, streaming: wantsStreaming }
     if (!validSettings(settings)) throw new AudioSetupError('请检查语音参数和唤醒词。')
     const { controller, scope } = claim(signal)
+    activeSurface = surface
     const hidden = () => (surface ? !surface.verified : document.hidden)
     // Owner-only voiceprint filter: only the enrolled speaker's complete
     // utterances may reach any consumer (ASR, cloud call, DSH submission).
@@ -506,7 +509,15 @@ export function createXiaozhiService(
     Uplink,
     typedAudio,
     invoke,
-    checkVoiceRoutes,
+    async checkVoiceRoutes(signal: AbortSignal, options?: { desktopState?: boolean }) {
+      // A second state read must not consume the active call's lock notification.
+      if (!active || !options?.desktopState) return checkVoiceRoutes(signal, options)
+      const result = await checkVoiceRoutes(signal)
+      if (!result.ok || !activeSurface) return result
+      return activeSurface.verified
+        ? { ok: true, message: '当前通话已核实桌面状态。' }
+        : { ok: false, message: '当前通话无法核实桌面，收音已暂停。请回到 DSH 主窗口，稍后重试。' }
+    },
     companionModels,
     askCompanion,
     speech,
